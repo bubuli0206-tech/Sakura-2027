@@ -1,0 +1,592 @@
+/*!
+ * test_ui.js — 브라우저 없이 app.js UI 흐름을 검증하는 DOM 스모크 테스트
+ *
+ * QuickJS(파이썬 quickjs 패키지)에서 실행하는 경량 DOM 셰임 위에서
+ * index.html + app.js 를 실제로 불러 다음 흐름을 확인한다.
+ *   1) 초기 화면: 주제 15개, 기본 '실제 입금 확인' 모드(미리보기 바 숨김)
+ *   2) 주제 선택 → 폼 → 입금 체크 없이 시도 시 차단
+ *   3) 입금 체크 후 풀이 → 원국표·카드·기록 저장(localStorage)
+ *   4) 추가 질문 → 답변 생성·기록 갱신
+ *   5) 상담 기록 탭: 열람·삭제
+ *   6) 낙관 5연속 탭 → 관리자(테스트) 모드 토글, 테스트 모드 입금 체크 생략
+ *   7) ?preview=1 로 열기 → 테스트 모드 + 미리보기 바 표시
+ *   8) 전체 복사(execCommand 폴백 / 복사 시트 폴백)
+ *   9) app.js 가 참조하는 모든 id 가 index.html 에 존재
+ *
+ * 실행: python3 run_ui_test.py   (Node 가 있으면 node test_ui.js)
+ */
+(function (global) {
+  "use strict";
+
+  var RESULT = { checks: 0, passed: 0, failed: 0, failures: [], groups: {} };
+
+  function group(name) {
+    if (!RESULT.groups[name]) RESULT.groups[name] = { checks: 0, passed: 0, failed: 0 };
+    return RESULT.groups[name];
+  }
+  function ok(label, cond, detail, gname) {
+    var g = group(gname || "ui");
+    RESULT.checks++; g.checks++;
+    if (cond) { RESULT.passed++; g.passed++; }
+    else {
+      RESULT.failed++; g.failed++;
+      if (RESULT.failures.length < 50) RESULT.failures.push({ label: label, detail: detail || "" });
+    }
+  }
+  function eq(label, actual, expected, gname) {
+    ok(label, actual === expected, "expected " + JSON.stringify(expected) + ", got " + JSON.stringify(actual), gname);
+  }
+
+  function loadSources() {
+    if (typeof require === "function" && typeof module !== "undefined" && typeof __dirname !== "undefined") {
+      var fs = require("fs"), path = require("path");
+      return {
+        html: fs.readFileSync(path.join(__dirname, "index.html"), "utf8"),
+        app: fs.readFileSync(path.join(__dirname, "app.js"), "utf8"),
+        saju: fs.readFileSync(path.join(__dirname, "saju.js"), "utf8"),
+        content: fs.readFileSync(path.join(__dirname, "content.js"), "utf8")
+      };
+    }
+    if (global.__SOURCES__) return global.__SOURCES__;
+    throw new Error("sources missing");
+  }
+
+  /* ─────────────── 경량 DOM 셰임 ─────────────── */
+  function makeClassList(el) {
+    function list() { return String(el.className || "").split(/\s+/).filter(Boolean); }
+    return {
+      contains: function (c) { return list().indexOf(c) !== -1; },
+      add: function (c) { var s = list(); if (s.indexOf(c) === -1) s.push(c); el.className = s.join(" "); },
+      remove: function (c) { el.className = list().filter(function (x) { return x !== c; }).join(" "); },
+      toggle: function (c, force) {
+        var want = (force === undefined) ? !this.contains(c) : !!force;
+        if (want) this.add(c); else this.remove(c);
+        return want;
+      }
+    };
+  }
+
+  function matches(el, sel) {
+    if (!el || !el.tagName) return false;
+    if (sel.charAt(0) === ".") {
+      var parts = sel.slice(1).split(".");
+      for (var i = 0; i < parts.length; i++) {
+        if (!el.classList.contains(parts[i])) return false;
+      }
+      return true;
+    }
+    var m = /^([a-zA-Z]+)\[([a-zA-Z0-9_-]+)\]$/.exec(sel);
+    if (m) {
+      return el.tagName === m[1].toUpperCase() && el.attributes[m[2]] !== undefined && el.attributes[m[2]] !== null;
+    }
+    return el.tagName === sel.toUpperCase();
+  }
+
+  function makeEl(id, tag) {
+    var el = {
+      id: id || "",
+      tagName: String(tag || "div").toUpperCase(),
+      parentNode: null,
+      children: [],
+      attributes: {},
+      dataset: {},
+      style: {},
+      _innerHTML: "",
+      _textContent: "",
+      hidden: false,
+      disabled: false,
+      value: "",
+      checked: false,
+      className: "",
+      _listeners: {},
+      scrollIntoView: function () {},
+      focus: function () {},
+      select: function () {},
+      setSelectionRange: function () {},
+      addEventListener: function (type, fn) {
+        (this._listeners[type] = this._listeners[type] || []).push(fn);
+      },
+      setAttribute: function (k, v) {
+        this.attributes[k] = String(v);
+        if (k === "class") this.className = String(v);
+        if (k.indexOf("data-") === 0) this.dataset[k.slice(5)] = String(v);
+      },
+      getAttribute: function (k) {
+        if (k === "class") return this.className;
+        if (this.attributes[k] !== undefined) return this.attributes[k];
+        if (k.indexOf("data-") === 0 && this.dataset[k.slice(5)] !== undefined) return this.dataset[k.slice(5)];
+        return null;
+      },
+      appendChild: function (c) { c.parentNode = this; this.children.push(c); return c; },
+      removeChild: function (c) {
+        var i = this.children.indexOf(c);
+        if (i !== -1) this.children.splice(i, 1);
+        return c;
+      },
+      querySelectorAll: function (sel) {
+        var out = [];
+        (function walk(node) {
+          for (var i = 0; i < node.children.length; i++) {
+            var c = node.children[i];
+            if (matches(c, sel)) out.push(c);
+            walk(c);
+          }
+        })(this);
+        return out;
+      },
+      querySelector: function (sel) {
+        var all = this.querySelectorAll(sel);
+        return all.length ? all[0] : null;
+      },
+      closest: function (sel) {
+        var n = this;
+        while (n) {
+          if (matches(n, sel)) return n;
+          n = n.parentNode;
+        }
+        return null;
+      },
+      dispatch: function (type, extra, thisArg) {
+        var ev = {
+          type: type, target: this, currentTarget: thisArg || this,
+          stopPropagation: function () { this._stopped = true; },
+          preventDefault: function () {}
+        };
+        if (extra) for (var k in extra) ev[k] = extra[k];
+        var list = (thisArg || this)._listeners[type] || [];
+        for (var i = 0; i < list.length; i++) list[i].call(thisArg || this, ev);
+      }
+    };
+    Object.defineProperty(el, "innerHTML", {
+      get: function () { return this._innerHTML; },
+      set: function (v) { this._innerHTML = String(v); if (v === "") this.children = []; }
+    });
+    Object.defineProperty(el, "textContent", {
+      get: function () { return this._textContent || String(this._innerHTML).replace(/<[^>]*>/g, ""); },
+      set: function (v) { this._textContent = String(v); }
+    });
+    Object.defineProperty(el, "lastElementChild", {
+      get: function () { return this.children.length ? this.children[this.children.length - 1] : null; }
+    });
+    el.classList = makeClassList(el);
+    return el;
+  }
+
+  function addPills(box, values) {
+    if (!box) return;
+    for (var i = 0; i < values.length; i++) {
+      var p = makeEl("", "button");
+      p.className = "pill";
+      p.setAttribute("data-v", values[i]);
+      p.parentNode = box;
+      box.children.push(p);
+    }
+  }
+  function addSeg(box, values) {
+    if (!box) return;
+    for (var i = 0; i < values.length; i++) {
+      var b = makeEl("", "button");
+      b.className = i === 0 ? "on" : "";
+      b.setAttribute("data-v", values[i]);
+      b.parentNode = box;
+      box.children.push(b);
+    }
+  }
+
+  function createEnvironment(src, options) {
+    options = options || {};
+    var elements = {};
+    var idRe = /<([a-zA-Z][a-zA-Z0-9]*)[^>]*\bid="([^"]+)"/g;
+    var m;
+    while ((m = idRe.exec(src.html))) {
+      var id = m[2];
+      elements[id] = makeEl(id, m[1]);
+    }
+    // index.html 안에 정적으로 들어 있는 pill/seg 버튼들
+    addPills(elements.gender, ["남성", "여성"]);
+    addPills(elements.pgender, ["남성", "여성"]);
+    addSeg(elements.payModeSeg, ["test", "real"]);
+    // 초기 hidden 속성이 있는 요소들
+    ["previewBar", "stepForm", "stepLoading", "stepResult", "partnerBox", "payBox", "testNote",
+      "installCard", "installBtn", "adminBadge", "toast", "copySheet"].forEach(function (k) {
+      if (elements[k]) elements[k].hidden = true;
+    });
+
+    var storage = options.storage || {};
+    var timers = [];
+    var timerSeq = 0;
+    var clock = 0;
+    var intervals = [];
+    var clipboardText = null;
+    var execCopyOk = options.execCopyOk !== false;
+    var clipboardAvailable = !!options.clipboard;
+
+    function flush(advance) {
+      var target = clock + (advance || 0);
+      for (;;) {
+        var pick = -1;
+        for (var i = 0; i < timers.length; i++) {
+          var t = timers[i];
+          if (t.cancelled || t.due > target) continue;
+          if (pick === -1 || t.due < timers[pick].due) pick = i;
+        }
+        if (pick === -1) break;
+        var cur = timers[pick];
+        cur.cancelled = true;
+        clock = cur.due;
+        cur.fn();
+      }
+      clock = target;
+    }
+
+    var document = {
+      readyState: "complete",
+      body: makeEl("body", "body"),
+      getElementById: function (id) { return elements[id] || null; },
+      createElement: function (tag) { return makeEl("", tag); },
+      addEventListener: function () {},
+      execCommand: function (cmd) {
+        if (cmd === "copy" && execCopyOk) {
+          // 임시 textarea 는 body 에 붙였다 떨어지므로 값만 캡처할 수 없음 → 호출자가 text 로 검사
+          return true;
+        }
+        return false;
+      }
+    };
+    // execCopy 가 만든 textarea 의 value 를 캡처하기 위해 appendChild 훅
+    var lastCopied = null;
+    document.body.appendChild = function (c) {
+      if (c && c.tagName === "TEXTAREA") lastCopied = c.value;
+      return c;
+    };
+    document.body.removeChild = function (c) { return c; };
+
+    var localStorage = {
+      getItem: function (k) { return Object.prototype.hasOwnProperty.call(storage, k) ? storage[k] : null; },
+      setItem: function (k, v) { storage[k] = String(v); },
+      removeItem: function (k) { delete storage[k]; }
+    };
+
+    var win = global;
+    win.window = win;
+    win.document = document;
+    win.localStorage = localStorage;
+    win.location = { search: options.search || "", href: "https://example.github.io/saju-app/" + (options.search || "") };
+    win.navigator = {
+      userAgent: options.userAgent || "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36",
+      platform: "Linux armv8l",
+      maxTouchPoints: 5,
+      standalone: undefined,
+      serviceWorker: undefined,
+      clipboard: clipboardAvailable ? {
+        writeText: function (t) {
+          clipboardText = t;
+          return { then: function (res, rej) { if (res) res(); return { catch: function () {} }; } };
+        }
+      } : undefined
+    };
+    win.matchMedia = function () { return { matches: !!options.standalone }; };
+    win.scrollTo = function () {};
+    win.addEventListener = function () {};
+    win.setTimeout = function (fn, ms) {
+      var id = ++timerSeq;
+      timers.push({ id: id, fn: fn, due: clock + (ms || 0), cancelled: false });
+      return id;
+    };
+    win.clearTimeout = function (id) {
+      for (var i = 0; i < timers.length; i++) if (timers[i].id === id) timers[i].cancelled = true;
+    };
+    win.setInterval = function (fn, ms) {
+      var id = ++timerSeq;
+      intervals.push({ id: id, fn: fn, cancelled: false });
+      return id;
+    };
+    win.clearInterval = function (id) {
+      for (var i = 0; i < intervals.length; i++) if (intervals[i].id === id) intervals[i].cancelled = true;
+    };
+    try { win.URLSearchParams = URLSearchParams; } catch (e) {}
+
+    // 엔진 로드
+    (0, eval)(src.saju);
+    (0, eval)(src.content);
+    // app.js 로드 → readyState complete 이므로 즉시 init()
+    (0, eval)(src.app);
+
+    return {
+      elements: elements, storage: storage, flush: flush,
+      document: document,
+      getLastCopied: function () { return lastCopied; },
+      getClipboardText: function () { return clipboardText; },
+      $: function (id) { return elements[id]; }
+    };
+  }
+
+  function run() {
+    var src = loadSources();
+    var g = "ui";
+
+    // ── 0) 정적 검사: app.js 가 참조하는 id 가 index.html 에 모두 있는가 ──
+    (function () {
+      var ids = {};
+      var re = /<[^>]*\bid="([^"]+)"/g, m;
+      while ((m = re.exec(src.html))) ids[m[1]] = true;
+      // app.js 안의 innerHTML 문자열로 동적으로 만드는 id(예: goFirstBtn)도 허용
+      var dynRe = /\bid=\\?"([A-Za-z0-9_]+)\\?"/g;
+      while ((m = dynRe.exec(src.app))) ids[m[1]] = true;
+      var refRe = /\$\("([^"]+)"\)/g;
+      var missing = [], seen = {};
+      while ((m = refRe.exec(src.app))) {
+        seen[m[1]] = true;
+        if (!ids[m[1]]) missing.push(m[1]);
+      }
+      ok("static.all_ids_exist", missing.length === 0, "index.html 에 없는 id: " + missing.join(", "), g);
+      ok("static.id_count", Object.keys(seen).length > 20, "ids referenced: " + Object.keys(seen).length, g);
+      // index.html 필수 메타/링크
+      ["apple-mobile-web-app-capable", "apple-mobile-web-app-status-bar-style", "apple-touch-icon",
+        "manifest", "Noto+Serif+KR", "Noto+Sans+KR", "theme-color", "viewport-fit=cover"].forEach(function (k) {
+        ok("static.html_has_" + k, src.html.indexOf(k) !== -1, k + " missing in index.html", g);
+      });
+      ok("static.html_no_absolute_asset", !/src="\/(?!\/)/.test(src.html) && !/href="\/(?!\/)/.test(src.html),
+        "루트 절대경로(/...) 자산이 있으면 GitHub Pages 서브패스에서 깨진다", g);
+      ok("static.no_external_api", src.app.indexOf("fetch(") === -1 && src.app.indexOf("XMLHttpRequest") === -1,
+        "app.js 가 외부 API 를 호출하면 안 된다", g);
+    })();
+
+    // ── 1) 초기 화면 + 기본 실제 모드 ──
+    var storage = {};
+    var env = createEnvironment(src, { storage: storage });
+    var e = env.$;
+    ok("init.topicGrid_15", e("topicGrid").children.length === 15, "topics: " + e("topicGrid").children.length, g);
+    ok("init.topicGrid_first_free_full", /무료사주/.test(e("topicGrid").children[2].innerHTML) && / free/.test(e("topicGrid").children[2].className), "무료사주 카드 위치/클래스", g);
+    eq("init.previewBar_hidden", e("previewBar").hidden, true, g);
+    eq("init.adminBadge_hidden", e("adminBadge").hidden, true, g);
+    eq("init.histCount_0", e("histCount").textContent, "0", g);
+    eq("init.acctText", e("acctText").textContent, "신한은행 110-214-365329 (김철호)", g);
+    eq("init.stepTopic_visible", e("stepTopic").hidden, false, g);
+    ok("init.hours_13", /<option value="12">/.test(e("btime").innerHTML) && /모름/.test(e("btime").innerHTML), "시진 옵션", g);
+    ok("init.installCard_shown", e("installCard").hidden === false, "홈 화면 추가 안내가 보여야 함", g);
+    ok("init.installTip_android", /앱 설치/.test(e("installTipText").innerHTML), e("installTipText").innerHTML, g);
+    ok("init.footTip", e("footTip").textContent.length > 0, "footer tip", g);
+
+    // ── 2) 무료사주 선택: 상대방 박스·입금 박스 숨김 ──
+    e("topicGrid").children[2].dispatch("click");
+    eq("free.formTopic", e("formTitle").textContent, "무료사주 · 정보 입력", g);
+    eq("free.partnerBox_hidden", e("partnerBox").hidden, true, g);
+    eq("free.payBox_hidden", e("payBox").hidden, true, g);
+    eq("free.stepForm_visible", e("stepForm").hidden, false, g);
+
+    // ── 3) 종합사주 선택: 입금 박스 표시, 실제 모드 ──
+    e("backTopicBtn").dispatch("click");
+    e("topicGrid").children[0].dispatch("click"); // 종합사주
+    eq("paid.formTopic", e("formTitle").textContent, "종합사주 · 정보 입력", g);
+    eq("paid.payBox_visible", e("payBox").hidden, false, g);
+    eq("paid.payAmount", e("payAmount").textContent, "25,000원", g);
+    eq("paid.badge_real", e("payModeBadge").textContent, "실제 입금 확인", g);
+    eq("paid.testNote_hidden", e("testNote").hidden, true, g);
+
+    // 입력값
+    e("name").value = "김철호";
+    e("bdate").value = "1982-02-06";
+    e("cal").value = "양력";
+    e("btime").value = "0";
+    var pills = e("gender").children;
+    pills[0].dispatch("click", { target: pills[0] }, e("gender"));
+    ok("gender.pill_selected", pills[0].classList.contains("sel"), "남성 선택", g);
+
+    // 입금 체크 없이 제출 → 차단
+    e("goBtn").dispatch("click");
+    ok("gate.msg_shown", /입금을 완료했습니다/.test(e("formErr").innerHTML), e("formErr").innerHTML, g);
+    eq("gate.no_result_yet", e("stepResult").hidden, true, g);
+    eq("gate.no_history", storage["saju_pwa_readings_v1"] == null, true, g);
+
+    // 입금 체크 후 제출
+    e("payChk").checked = true;
+    e("goBtn").dispatch("click");
+    eq("read.loading_shown", e("stepLoading").hidden, false, g);
+    env.flush(500);
+    eq("read.stepResult_visible", e("stepResult").hidden, false, g);
+    eq("read.title", e("resultTitle").textContent, "종합사주 풀이", g);
+    ok("read.chart_has_원국표", /사주 원국표/.test(e("chartWrap").innerHTML), "chart card", g);
+    ok("read.chart_has_8글자", /壬/.test(e("chartWrap").innerHTML) && /庚/.test(e("chartWrap").innerHTML) && /申/.test(e("chartWrap").innerHTML), "壬戌·壬寅·庚申", g);
+    ok("read.chart_has_chips", /일간/.test(e("chartWrap").innerHTML) && /강약/.test(e("chartWrap").innerHTML) && /용신/.test(e("chartWrap").innerHTML) && /세운/.test(e("chartWrap").innerHTML) && /현재 대운/.test(e("chartWrap").innerHTML), "chips", g);
+    ok("read.chart_has_balance", /오행 균형/.test(e("chartWrap").innerHTML) && /bar/.test(e("chartWrap").innerHTML), "balance bar", g);
+    ok("read.sections_15", (e("sectionsWrap").innerHTML.match(/class="paper"/g) || []).length === 15, "sections paper count", g);
+    ok("read.sections_text", /종합 총평/.test(e("sectionsWrap").innerHTML) && e("sectionsWrap").innerHTML.length > 5000, "sections text", g);
+    eq("read.histCount_1", e("histCount").textContent, "1", g);
+    eq("read.savedNote", /저장되었습니다/.test(e("savedNote").innerHTML), true, g);
+    ok("read.storage_saved", storage["saju_pwa_readings_v1"] && JSON.parse(storage["saju_pwa_readings_v1"]).length === 1, "localStorage", g);
+    var saved = JSON.parse(storage["saju_pwa_readings_v1"])[0];
+    eq("read.stored_topic", saved.topic, "종합사주", g);
+    eq("read.stored_name", saved.name, "김철호", g);
+    ok("read.stored_inputs", !!saved.inputs && saved.inputs.birth.date === "1982-02-06" && saved.inputs.birth.time_idx === 0, "inputs saved for followups", g);
+    ok("read.stored_followups_empty", Array.isArray(saved.followups) && saved.followups.length === 0, "followups", g);
+
+    // ── 4) 추가 질문 ──
+    e("follow").value = "돈 모으는 법";
+    e("followBtn").dispatch("click");
+    env.flush(200);
+    ok("follow.rendered", /Q\./.test(e("followupsWrap").innerHTML) && /돈 모으는 법/.test(e("followupsWrap").innerHTML) && e("followupsWrap").innerHTML.length > 400, "follow answer", g);
+    eq("follow.input_cleared", e("follow").value, "", g);
+    eq("follow.btn_restored", e("followBtn").textContent, "추가 질문하기", g);
+    saved = JSON.parse(storage["saju_pwa_readings_v1"])[0];
+    eq("follow.stored_1", saved.followups.length, 1, g);
+    ok("follow.stored_answer", saved.followups[0].a.length > 200, "answer stored", g);
+    // 빈 질문
+    e("follow").value = "   ";
+    e("followBtn").dispatch("click");
+    ok("follow.empty_blocked", /질문을 먼저/.test(e("resultErr").innerHTML), e("resultErr").innerHTML, g);
+
+    // ── 5) 전체 복사 (execCommand 폴백) ──
+    e("copyAllBtn").dispatch("click");
+    ok("copy.captured", !!env.getLastCopied() && /★ 종합사주 풀이/.test(env.getLastCopied()) && /사주 원국/.test(env.getLastCopied()), "plain text copy: " + String(env.getLastCopied()).slice(0, 60), g);
+    eq("copy.btn_label", e("copyAllBtn").textContent, "복사됨", g);
+    env.flush(2000);
+    eq("copy.btn_label_reset", e("copyAllBtn").textContent, "전체 복사", g);
+
+    // ── 6) 상담 기록 탭: 목록·열람·삭제 ──
+    e("tabHist").dispatch("click");
+    eq("hist.pane_on", e("paneHist").classList.contains("on"), true, g);
+    eq("hist.item_count", e("histList").children.length, 1, g);
+    var hitem = e("histList").children[0];
+    ok("hist.item_has_title", /종합사주 풀이/.test(hitem.children[0].innerHTML) && /김철호/.test(hitem.children[0].innerHTML), "history item", g);
+    // 열람
+    hitem.children[0].dispatch("click");
+    eq("hist.open_stepResult", e("stepResult").hidden, false, g);
+    eq("hist.open_title", e("resultTitle").textContent, "종합사주 풀이", g);
+    ok("hist.open_saved_note", /저장된 풀이/.test(e("savedNote").innerHTML), e("savedNote").innerHTML, g);
+    ok("hist.open_followup", /돈 모으는 법/.test(e("followupsWrap").innerHTML), "followup shown on reopen", g);
+    // 삭제: 첫 탭은 확인, 두 번째 탭에서 삭제
+    e("tabHist").dispatch("click");
+    hitem = e("histList").children[0];
+    var hdel = hitem.children[1];
+    hdel.dispatch("click");
+    eq("hist.delete_first_tap_confirm", hdel.textContent, "정말 삭제", g);
+    eq("hist.delete_still_there", e("histList").children.length, 1, g);
+    hdel.dispatch("click");
+    eq("hist.delete_count_0", e("histCount").textContent, "0", g);
+    ok("hist.delete_empty_msg", /아직 저장된 상담 기록이 없습니다/.test(e("histList").innerHTML), "empty msg", g);
+    eq("hist.delete_storage_empty", JSON.parse(storage["saju_pwa_readings_v1"]).length, 0, g);
+
+    // ── 7) 낙관 5연속 탭 → 관리자(테스트) 모드 ──
+    e("tabView").dispatch("click");
+    for (var t = 0; t < 4; t++) e("sealMark").dispatch("click");
+    eq("admin.4taps_still_hidden", e("previewBar").hidden, true, g);
+    e("sealMark").dispatch("click");
+    eq("admin.5taps_revealed", e("previewBar").hidden, false, g);
+    eq("admin.badge_visible", e("adminBadge").hidden, false, g);
+    eq("admin.mode_test_saved", storage["saju_pwa_pay_mode"], "test", g);
+
+    // 테스트 모드: 입금 체크 없이 풀이 통과 (음력 윤달 + 상대방 궁합)
+    e("topicGrid").children[3].dispatch("click"); // 연인궁합 (idx 3)
+    eq("admin.partner_visible", e("partnerBox").hidden, false, g);
+    eq("admin.badge_test", e("payModeBadge").textContent, "미리보기 · 테스트", g);
+    eq("admin.testNote_visible", e("testNote").hidden, false, g);
+    e("bdate").value = "1982-02-06"; e("cal").value = "양력"; e("btime").value = "0";
+    pills = e("gender").children; pills[0].dispatch("click", { target: pills[0] }, e("gender"));
+    e("pdate").value = "1985-09-14"; e("pcal").value = "양력"; e("ptime").value = "10";
+    var ppills = e("pgender").children; ppills[1].dispatch("click", { target: ppills[1] }, e("pgender"));
+    e("payChk").checked = false;
+    e("goBtn").dispatch("click");
+    env.flush(500);
+    eq("admin.testmode_no_paychk_stepResult", e("stepResult").hidden, false, g);
+    eq("admin.compat_title", e("resultTitle").textContent, "연인궁합 풀이", g);
+    ok("admin.compat_meta", /궁합 \d+점/.test(e("chartWrap").innerHTML), "compat meta line", g);
+    ok("admin.compat_sections", /궁합 총평/.test(e("sectionsWrap").innerHTML), "궁합 총평", g);
+
+    // 관리자 모드 숨기기
+    e("adminHideBtn").dispatch("click");
+    eq("admin.hide_bar", e("previewBar").hidden, true, g);
+    eq("admin.hide_mode_real", storage["saju_pwa_pay_mode"], "real", g);
+
+    // ── 8) ?preview=1 로 열기 ──
+    var env2 = createEnvironment(src, { storage: {} , search: "?preview=1" });
+    eq("preview.url_bar_visible", env2.$("previewBar").hidden, false, g);
+    eq("preview.url_mode_test", env2.$("payModeBadge").hidden, false, g); // payBox hidden until topic chosen
+    env2.$("topicGrid").children[0].dispatch("click");
+    eq("preview.url_badge_test", env2.$("payModeBadge").textContent, "미리보기 · 테스트", g);
+
+    // ── 9) 복사 시트 폴백 (execCommand 실패 + clipboard 없음) ──
+    var env3 = createEnvironment(src, { storage: {}, execCopyOk: false });
+    env3.$("topicGrid").children[2].dispatch("click"); // 무료사주
+    env3.$("name").value = "테스터";
+    env3.$("bdate").value = "1990-01-01";
+    env3.$("btime").value = "0";
+    var g3 = env3.$("gender").children; g3[1].dispatch("click", { target: g3[1] }, env3.$("gender"));
+    env3.$("goBtn").dispatch("click");
+    env3.flush(500);
+    ok("fallback3.free_topic_result", env3.$("stepResult").hidden === false && env3.$("resultTitle").textContent === "무료사주 풀이", "무료사주 결과", g);
+    env3.$("copyAllBtn").dispatch("click");
+    eq("copy_sheet.opened", env3.$("copySheet").hidden, false, g);
+    ok("copy_sheet.text", /★ 무료사주 풀이/.test(env3.$("copySheetText").value) && /테스터/.test(env3.$("copySheetText").value), "sheet text", g);
+    env3.$("copySheetClose").dispatch("click");
+    eq("copy_sheet.closed", env3.$("copySheet").hidden, true, g);
+
+    // ── 10) iOS 안내 문구 + standalone 이면 설치 안내 숨김 ──
+    var envIos = createEnvironment(src, { storage: {}, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1" });
+    ok("ios.tip_mentions_share", /공유/.test(envIos.$("installTipText").innerHTML) && /홈 화면에 추가/.test(envIos.$("installTipText").innerHTML), envIos.$("installTipText").innerHTML, g);
+    var envStandalone = createEnvironment(src, { storage: {}, standalone: true });
+    eq("standalone.install_hidden", envStandalone.$("installCard").hidden, true, g);
+
+    // ── 11) 기록 남은 상태에서 앱 재시작 → 기록 복원 ──
+    var storage4 = {};
+    var envA = createEnvironment(src, { storage: storage4 });
+    envA.$("topicGrid").children[2].dispatch("click");
+    envA.$("bdate").value = "2000-01-01"; envA.$("btime").value = "0";
+    var gA = envA.$("gender").children; gA[0].dispatch("click", { target: gA[0] }, envA.$("gender"));
+    envA.$("goBtn").dispatch("click"); envA.flush(500);
+    eq("persist.first_saved", envA.$("histCount").textContent, "1", g);
+    var envB = createEnvironment(src, { storage: storage4 });
+    eq("persist.reload_count", envB.$("histCount").textContent, "1", g);
+    envB.$("tabHist").dispatch("click");
+    eq("persist.reload_item", envB.$("histList").children.length, 1, g);
+    ok("persist.reload_title", /무료사주 풀이/.test(envB.$("histList").children[0].children[0].innerHTML), "restored item", g);
+
+    // ── 12) 연인궁합: 상대방 생년월일 누락 검증 ──
+    var envC = createEnvironment(src, { storage: {}, search: "?preview=1" });
+    envC.$("topicGrid").children[3].dispatch("click");
+    envC.$("bdate").value = "1990-01-01"; envC.$("btime").value = "0";
+    var gC = envC.$("gender").children; gC[0].dispatch("click", { target: gC[0] }, envC.$("gender"));
+    envC.$("goBtn").dispatch("click");
+    ok("validate.partner_required", /상대방 생년월일을 입력/.test(envC.$("formErr").innerHTML), envC.$("formErr").innerHTML, g);
+
+    // ── 13) 음력 윤달 입력 오류 → 한국어 오류 표시 ──
+    envC.$("pdate").value = "1985-09-14"; envC.$("ptime").value = "0";
+    var pC = envC.$("pgender").children; pC[1].dispatch("click", { target: pC[1] }, envC.$("pgender"));
+    envC.$("cal").value = "음력 윤달";
+    envC.$("bdate").value = "2024-06-01";
+    envC.$("goBtn").dispatch("click");
+    envC.flush(500);
+    ok("validate.lunar_error_korean", /윤달이 없습니다/.test(envC.$("formErr").innerHTML) && envC.$("stepForm").hidden === false, envC.$("formErr").innerHTML, g);
+    eq("validate.lunar_error_no_loading", envC.$("stepLoading").hidden, true, g);
+
+    RESULT.ok = RESULT.failed === 0;
+    return RESULT;
+  }
+
+  try {
+    global.__UI_TEST_RESULT__ = run();
+  } catch (err) {
+    RESULT.ok = false;
+    RESULT.fatal = String(err && err.stack ? err.stack : err);
+    global.__UI_TEST_RESULT__ = RESULT;
+  }
+
+  if (typeof console !== "undefined" && console.log) {
+    var R = global.__UI_TEST_RESULT__;
+    console.log("=== test_ui ===");
+    if (R.fatal) console.log("FATAL:", R.fatal);
+    var names = Object.keys(R.groups || {});
+    for (var i = 0; i < names.length; i++) {
+      var gg = R.groups[names[i]];
+      console.log("  " + names[i] + ": " + gg.passed + "/" + gg.checks + (gg.failed ? "  [FAILED " + gg.failed + "]" : ""));
+    }
+    console.log("  TOTAL: " + R.passed + "/" + R.checks + " passed, failed=" + R.failed);
+    if (R.failures && R.failures.length) {
+      console.log("  --- failures ---");
+      for (var f = 0; f < R.failures.length; f++) console.log("  * " + JSON.stringify(R.failures[f]));
+    }
+    console.log(R.ok ? "RESULT: OK" : "RESULT: FAIL");
+  }
+  if (typeof module !== "undefined" && module.exports) module.exports = global.__UI_TEST_RESULT__;
+  if (typeof process !== "undefined" && process.exit) process.exit(global.__UI_TEST_RESULT__.ok ? 0 : 1);
+})(typeof globalThis !== "undefined" ? globalThis : this);

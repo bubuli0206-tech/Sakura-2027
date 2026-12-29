@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>命 사주풀이</title>
+<meta name="description" content="생년월일만 입력하면 만세력 원국으로 사주를 풀이해 드립니다. 종합사주·신년운세·궁합 등 15가지 주제, 오프라인에서도 동작하는 사주풀이 앱.">
+<meta name="theme-color" content="#15161f">
+
+<!-- PWA / iOS 홈 화면 -->
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="사주풀이">
+<meta name="application-name" content="사주풀이">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="./icons/icon-512.png">
+<link rel="icon" href="./icons/favicon.svg" type="image/svg+xml">
+
+<!-- 웹 폰트 (Google Fonts) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+
+<header>
+  <button type="button" class="seal-mark" id="sealMark" aria-label="命 사주풀이">命</button>
+  <div class="htext">
+    <h1>사주풀이 <span class="adminbadge" id="adminBadge" hidden>관리자</span></h1>
+    <p>생년월일만 입력하면 만세력 원국으로 풀이해 드립니다</p>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="사주풀이 메뉴">
+  <button type="button" class="tab on" id="tabView" role="tab" aria-selected="true">사주 보기</button>
+  <button type="button" class="tab" id="tabHist" role="tab" aria-selected="false">상담 기록<span class="cnt" id="histCount">0</span></button>
+</nav>
+
+<!-- ══════════ 탭: 사주 보기 ══════════ -->
+<div id="paneView" class="pane on">
+
+  <!-- 1단계: 주제 -->
+  <section id="stepTopic">
+    <h2>보고 싶은 운세를 골라 주세요 <small>15가지 주제</small></h2>
+
+    <div class="previewbar" id="previewBar" hidden>
+      <div class="pl"><b>입금 확인 미리보기</b>테스트 때는 입금 체크를 건너뜁니다<button type="button" class="hideadmin" id="adminHideBtn">숨기기</button></div>
+      <div class="seg" id="payModeSeg" role="group" aria-label="입금 확인 모드">
+        <button type="button" data-v="test" class="on">테스트</button>
+        <button type="button" data-v="real">실제</button>
+      </div>
+    </div>
+
+    <div class="topics" id="topicGrid"></div>
+
+    <div class="installcard" id="installCard" hidden>
+      <div class="ic-main">
+        <b>홈 화면에 추가하고 앱처럼 쓰기</b>
+        <p id="installTipText"></p>
+        <button type="button" class="btn-mini" id="installBtn" hidden>앱 설치</button>
+      </div>
+      <button type="button" class="ic-close" id="installClose" aria-label="안내 닫기">×</button>
+    </div>
+  </section>
+
+  <!-- 2단계: 정보 입력 -->
+  <section id="stepForm" hidden>
+    <h2 id="formTitle">정보 입력</h2>
+
+    <div class="paybox" id="payBox" hidden>
+      <div class="amt">
+        <span>이용 요금 <b id="payAmount"></b></span>
+        <span class="modebadge" id="payModeBadge">실제 입금 확인</span>
+      </div>
+      <div class="acct">
+        <span id="acctText">신한은행 110-214-365329 (김철호)</span>
+        <button type="button" id="copyAcctBtn">계좌 복사</button>
+      </div>
+      <div class="note">입금자명은 신청하시는 분의 이름과 동일하게 해 주세요. 입금 확인 후 풀이가 진행됩니다.</div>
+      <div class="testnote" id="testNote" hidden>미리보기(테스트) 모드에서는 입금 확인 체크 없이 풀이를 받아볼 수 있습니다.</div>
+      <label class="paychk"><input type="checkbox" id="payChk"><span>입금을 완료했습니다</span></label>
+    </div>
+
+    <fieldset>
+      <legend>본인 정보</legend>
+      <div class="field"><label for="name">이름</label><input id="name" placeholder="홍길동" autocomplete="name" maxlength="20"></div>
+      <div class="field">
+        <label for="bdate">생년월일</label>
+        <div class="row">
+          <input id="bdate" type="date" min="1900-01-01" max="2050-12-31">
+          <select id="cal" class="cal" aria-label="양력 음력 선택">
+            <option value="양력">양력</option>
+            <option value="음력">음력(평달)</option>
+            <option value="음력 윤달">음력(윤달)</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="btime">태어난 시간</label>
+        <select id="btime"></select>
+      </div>
+      <div class="field">
+        <span class="flabel">성별</span>
+        <div class="pills" id="gender" role="group" aria-label="성별">
+          <button type="button" class="pill" data-v="남성">남성</button>
+          <button type="button" class="pill" data-v="여성">여성</button>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset id="partnerBox" hidden>
+      <legend>상대방 정보</legend>
+      <div class="field"><label for="pname">상대방 이름 <span style="color:#6f6a5f">(몰라도 됩니다)</span></label><input id="pname" maxlength="20"></div>
+      <div class="field">
+        <label for="pdate">상대방 생년월일</label>
+        <div class="row">
+          <input id="pdate" type="date" min="1900-01-01" max="2050-12-31">
+          <select id="pcal" class="cal" aria-label="상대방 양력 음력 선택">
+            <option value="양력">양력</option>
+            <option value="음력">음력(평달)</option>
+            <option value="음력 윤달">음력(윤달)</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label for="ptime">상대방 태어난 시간</label><select id="ptime"></select></div>
+      <div class="field">
+        <span class="flabel">상대방 성별</span>
+        <div class="pills" id="pgender" role="group" aria-label="상대방 성별">
+          <button type="button" class="pill" data-v="남성">남성</button>
+          <button type="button" class="pill" data-v="여성">여성</button>
+        </div>
+      </div>
+    </fieldset>
+
+    <div class="field">
+      <label for="extra">더 궁금한 내용 <span style="color:#6f6a5f">(선택)</span></label>
+      <textarea id="extra" placeholder="예) 올해 안에 이직해도 괜찮을까요?" maxlength="600"></textarea>
+    </div>
+
+    <button type="button" class="btn btn-gold" id="goBtn">풀이 받아보기</button>
+    <button type="button" class="btn btn-ghost" id="backTopicBtn">← 주제 다시 선택</button>
+    <div id="formErr"></div>
+  </section>
+
+  <!-- 로딩 -->
+  <section id="stepLoading" hidden>
+    <span class="gan serif" id="ganChar">甲</span>
+    <p id="loadingMsg">사주 원국을 짚어보고 있습니다…</p>
+  </section>
+
+  <!-- 3단계: 결과 -->
+  <section id="stepResult" hidden>
+    <div class="result-head">
+      <h2 id="resultTitle">풀이 결과</h2>
+      <span id="resultDate"></span>
+    </div>
+    <div class="saved-note" id="savedNote"></div>
+    <div id="chartWrap"></div>
+    <div id="sectionsWrap"></div>
+    <div id="followupsWrap"></div>
+
+    <div id="followWrap">
+      <div class="field">
+        <label for="follow">추가로 궁금한 점이 있으신가요?</label>
+        <textarea id="follow" placeholder="풀이를 읽고 더 물어보고 싶은 내용을 적어 주세요" maxlength="600"></textarea>
+      </div>
+      <button type="button" class="btn btn-gold" id="followBtn">추가 질문하기</button>
+      <div id="resultErr"></div>
+    </div>
+
+    <div class="toolrow" style="margin-top:12px">
+      <button type="button" class="copyBtn" id="copyAllBtn">전체 복사</button>
+      <button type="button" class="copyBtn" id="resetBtn">처음부터 다시 보기</button>
+    </div>
+  </section>
+</div>
+
+<!-- ══════════ 탭: 상담 기록 ══════════ -->
+<div id="paneHist" class="pane">
+  <h2>상담 기록 <small>최근 30건 · 이 기기에만 저장</small></h2>
+  <div id="histList"></div>
+</div>
+
+<!-- 복사용 시트 (자동 복사가 막혔을 때) -->
+<div id="copySheet" hidden>
+  <div class="cshead"><b id="copySheetTitle">복사용 텍스트</b><button type="button" class="csclose" id="copySheetClose">닫기</button></div>
+  <div class="csmsg">아래 글을 길게 눌러 <b>전체 선택 → 복사</b>해 주세요. (자동 복사가 막혀 있는 화면이에요)</div>
+  <textarea id="copySheetText" readonly></textarea>
+</div>
+
+<div id="toast" hidden></div>
+
+<footer>
+  본 풀이는 사주명리학에 근거한 참고용 해석이며, 의료·법률·투자 판단을 대신하지 않습니다.
+  <span class="foottip" id="footTip"></span>
+</footer>
+
+<script src="./saju.js" defer></script>
+<script src="./content.js" defer></script>
+<script src="./app.js" defer></script>
+</body>
+</html>
