@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>命 사주풀이</title>
-<meta name="description" content="생년월일만 입력하면 만세력 원국으로 사주를 풀이해 드립니다. 종합사주·신년운세·궁합 등 15가지 주제, 오프라인에서도 동작하는 사주풀이 앱.">
+<meta name="description" content="생년월일만 입력하면 만세력 원국으로 사주를 풀이해 드립니다. 2027년 정미년 운세와 2026년 병오년 비교, 종합사주·신년운세·궁합 등 15가지 주제, 오프라인에서도 동작하는 사주풀이 앱.">
 <meta name="theme-color" content="#15161f">
 
 <!-- PWA / iOS 홈 화면 -->
@@ -34,7 +34,7 @@
   <button type="button" class="seal-mark" id="sealMark" aria-label="命 사주풀이">命</button>
   <div class="htext">
     <h1>사주풀이 <button type="button" class="adminbadge" id="adminBadge" title="관리자 모드 열기" hidden>관리자</button></h1>
-    <p>생년월일만 입력하면 만세력 원국으로 풀이해 드립니다</p>
+    <p>생년월일만 입력하면 만세력 원국으로 2027년 정미년(丁未年) 운세를 2026년 병오년과 비교해 풀이해 드립니다</p>
   </div>
 </header>
 
@@ -48,7 +48,7 @@
 
   <!-- 1단계: 주제 -->
   <section id="stepTopic">
-    <h2>보고 싶은 운세를 골라 주세요 <small>15가지 주제</small></h2>
+    <h2>보고 싶은 운세를 골라 주세요 <small>15가지 주제 · 2027 정미년 운세(2026 병오년 비교)</small></h2>
 
     <div class="topics" id="topicGrid"></div>
 
@@ -69,19 +69,18 @@
     <div class="paybox" id="payBox" hidden>
       <div class="amt">
         <span>이용 요금 <b id="payAmount"></b></span>
-        <span class="modebadge" id="payModeBadge">실제 입금 확인</span>
+        <span class="modebadge" id="payModeBadge">비밀번호 입력</span>
       </div>
       <div class="acct">
         <span id="acctText">신한은행 110-214-365329 (김철호)</span>
         <button type="button" id="copyAcctBtn">계좌 복사</button>
       </div>
-      <div class="note">입금자명은 신청하시는 분의 이름과 동일하게 해 주세요. 입금 확인 후 풀이가 진행됩니다.</div>
-      <div class="testnote" id="testNote" hidden>미리보기(테스트) 모드에서는 입금 확인 체크 없이 풀이를 받아볼 수 있습니다.</div>
-      <label class="paychk"><input type="checkbox" id="payChk"><span>입금을 완료했습니다</span></label>
+      <div class="note">입금자명은 신청하시는 분의 이름과 동일하게 해 주세요. 입금 후 안내받은 비밀번호를 입력하시면 풀이가 열립니다.</div>
+      <div class="testnote" id="testNote" hidden>미리보기(테스트) 모드에서는 비밀번호 입력 없이 풀이를 받아볼 수 있습니다.</div>
       <div class="paypw" id="payPwWrap">
-        <label for="payPw">입금 확인 비밀번호</label>
+        <label for="payPw">비밀번호</label>
         <input id="payPw" type="text" placeholder="안내받으신 비밀번호 입력" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12">
-        <div class="pwhint">입금 확인 후 안내받은 비밀번호를 입력해 주세요. (영문 대소문자 구분 없음)</div>
+        <div class="pwhint">안내받은 비밀번호를 입력해 주세요. (영문 대소문자 구분 없음)</div>
       </div>
     </div>
 
@@ -138,7 +137,7 @@
 
     <div class="field">
       <label for="extra">더 궁금한 내용 <span style="color:#6f6a5f">(선택)</span></label>
-      <textarea id="extra" placeholder="예) 올해 안에 이직해도 괜찮을까요?" maxlength="600"></textarea>
+      <textarea id="extra" placeholder="예) 2027년에 이직해도 괜찮을까요?" maxlength="600"></textarea>
     </div>
 
     <button type="button" class="btn btn-gold" id="goBtn">풀이 받아보기</button>
@@ -185,7 +184,7 @@
   <div id="histList"></div>
 </div>
 
-<!-- 관리자 모달: 테스트 모드 토글 + 주제별 입금 확인 비밀번호 -->
+<!-- 관리자 모달: 테스트 모드 토글 + 주제별 비밀번호 설정·공유 링크 -->
 <div class="previewbar" id="previewBar" hidden>
   <div class="amcard" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
     <div class="amhead">
@@ -193,16 +192,17 @@
       <button type="button" class="amclose" id="adminCloseBtn">닫기</button>
     </div>
     <div class="amrow">
-      <div class="pl"><b>입금 확인 모드</b>테스트 때는 입금 체크·비밀번호 입력을 건너뜁니다</div>
-      <div class="seg" id="payModeSeg" role="group" aria-label="입금 확인 모드">
+      <div class="pl"><b>비밀번호 확인 모드</b>테스트 때는 비밀번호 입력을 건너뜁니다</div>
+      <div class="seg" id="payModeSeg" role="group" aria-label="비밀번호 확인 모드">
         <button type="button" data-v="test" class="on">테스트</button>
         <button type="button" data-v="real">실제</button>
       </div>
     </div>
     <div class="ampwhead">
-      <span>주제별 입금 확인 비밀번호 (14개)</span>
-      <button type="button" class="amcopyall" id="adminCopyAllBtn">전체 복사</button>
+      <span>주제별 비밀번호 (14개 · 새 비번 설정·링크 공유)</span>
+      <button type="button" class="amcopyall" id="adminCopyAllBtn">전체 링크+비번 복사</button>
     </div>
+    <div class="amnote">비밀번호를 고치거나 🎲로 새로 만든 뒤, <b>📋 링크+비번 복사</b>로 상대방에게 링크와 비밀번호를 함께 보내세요. 링크에는 평문 비밀번호 대신 해시만 들어가고, 상대방이 그 비밀번호를 입력하면 바로 풀이가 열립니다.</div>
     <div class="ampwlist" id="adminPwList"></div>
     <div class="amfoot">
       <button type="button" class="amoff" id="adminHideBtn">관리자 모드 끄기</button>

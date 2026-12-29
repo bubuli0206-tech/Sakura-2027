@@ -3,15 +3,15 @@
  *
  * QuickJS(파이썬 quickjs 패키지)에서 실행하는 경량 DOM 셰임 위에서
  * index.html + app.js 를 실제로 불러 다음 흐름을 확인한다.
- *   1) 초기 화면: 주제 15개, 기본 '실제 입금 확인' 모드(미리보기 바 숨김)
- *   2) 주제 선택 → 폼 → 입금 체크 없이 시도 시 차단
- *   3) 입금 체크 후 풀이 → 원국표·카드·기록 저장(localStorage)
+ *   1) 초기 화면: 주제 15개, 기본 '비밀번호 입력' 모드(미리보기 바 숨김)
+ *   2) 주제 선택 → 폼 → 비밀번호 없이/오답/다른 주제 비번은 차단, 입금 체크박스는 없음
+ *   3) 정답 비밀번호 → 풀이 → 원국표·카드·기록 저장(localStorage), 가격 15,000/5,000원
  *   4) 추가 질문 → 답변 생성·기록 갱신
  *   5) 상담 기록 탭: 열람·삭제
- *   6) 낙관 5연속 탭 → 관리자(테스트) 모드 토글, 테스트 모드 입금 체크 생략
+ *   6) 낙관 5연속 탭 → 관리자 모달: 주제별 비밀번호 수정·🎲 랜덤 생성·📋 링크+비번 복사·해시 링크 검증
  *   7) ?preview=1 로 열기 → 테스트 모드 + 미리보기 바 표시
  *   8) 전체 복사(execCommand 폴백 / 복사 시트 폴백)
- *   9) app.js 가 참조하는 모든 id 가 index.html 에 존재
+ *   9) app.js 가 참조하는 모든 id 가 index.html 에 존재, 2027년 운세 문구
  *
  * 실행: python3 run_ui_test.py   (Node 가 있으면 node test_ui.js)
  */
@@ -380,12 +380,14 @@
     e("topicGrid").children[0].dispatch("click"); // 종합사주
     eq("paid.formTopic", e("formTitle").textContent, "종합사주 · 정보 입력", g);
     eq("paid.payBox_visible", e("payBox").hidden, false, g);
-    eq("paid.payAmount", e("payAmount").textContent, "25,000원", g);
-    eq("paid.badge_real", e("payModeBadge").textContent, "실제 입금 확인", g);
+    eq("paid.payAmount", e("payAmount").textContent, "15,000원", g);
+    eq("paid.badge_real", e("payModeBadge").textContent, "비밀번호 입력", g);
     eq("paid.testNote_hidden", e("testNote").hidden, true, g);
     eq("paid.pwField_visible", e("payPwWrap").hidden, false, g);
     ok("paid.pwPlaceholder", /id="payPw"[^>]*placeholder="안내받으신 비밀번호 입력"/.test(src.html), "#payPw placeholder", g);
-    ok("paid.pwUnderCheck", src.html.indexOf("id=\"payBox\"") < src.html.indexOf("payChk") && src.html.indexOf("payChk") < src.html.indexOf("id=\"payPw\"") && src.html.indexOf("id=\"payPw\"") < src.html.indexOf("id=\"name\""), "비밀번호 필드는 입금 박스 안 입금 체크 아래", g);
+    ok("paid.no_paychk_html", src.html.indexOf("payChk") === -1 && src.html.indexOf("입금을 완료") === -1 && src.app.indexOf("payChk") === -1, "payChk · 입금을 완료 문구가 남아 있으면 안 된다", g);
+    ok("paid.pwInPayBox", src.html.indexOf("id=\"payBox\"") < src.html.indexOf("id=\"payPw\"") && src.html.indexOf("id=\"payPw\"") < src.html.indexOf("id=\"name\""), "비밀번호 필드는 입금 박스 안", g);
+    ok("paid.acct_kept", src.html.indexOf("신한은행 110-214-365329 (김철호)") !== -1, "계좌 안내", g);
 
     // 입력값
     e("name").value = "김철호";
@@ -396,48 +398,33 @@
     pills[0].dispatch("click", { target: pills[0] }, e("gender"));
     ok("gender.pill_selected", pills[0].classList.contains("sel"), "남성 선택", g);
 
-    // 입금 체크 없이 제출 → 차단
+    // 비밀번호 없이 제출 → 차단
     e("goBtn").dispatch("click");
-    ok("gate.msg_shown", /입금을 완료했습니다/.test(e("formErr").innerHTML), e("formErr").innerHTML, g);
+    ok("gate.msg_shown", /비밀번호를 입력해 주세요\./.test(e("formErr").innerHTML), e("formErr").innerHTML, g);
     eq("gate.no_result_yet", e("stepResult").hidden, true, g);
     eq("gate.no_history", storage["saju_pwa_readings_v1"] == null, true, g);
-
-    // 체크만 하고 비밀번호 미입력 → 차단
-    e("payChk").checked = true;
-    e("payPw").value = "";
-    e("goBtn").dispatch("click");
-    ok("pw.empty_blocked", /입금 확인 비밀번호를 입력/.test(e("formErr").innerHTML), e("formErr").innerHTML, g);
-    eq("pw.empty_no_result", e("stepResult").hidden, true, g);
-    eq("pw.empty_no_history", storage["saju_pwa_readings_v1"] == null, true, g);
 
     // 오답 → 차단
     e("payPw").value = "X9X9X9";
     e("goBtn").dispatch("click");
-    ok("pw.wrong_blocked", /입금 확인 비밀번호가 올바르지 않습니다\./.test(e("formErr").innerHTML), e("formErr").innerHTML, g);
+    ok("pw.wrong_blocked", /비밀번호가 올바르지 않습니다\./.test(e("formErr").innerHTML), e("formErr").innerHTML, g);
     eq("pw.wrong_no_result", e("stepResult").hidden, true, g);
     eq("pw.wrong_no_history", storage["saju_pwa_readings_v1"] == null, true, g);
 
     // 다른 주제(신년운세) 비밀번호 → 차단
     e("payPw").value = "N7P318";
     e("goBtn").dispatch("click");
-    ok("pw.other_topic_blocked", /입금 확인 비밀번호가 올바르지 않습니다\./.test(e("formErr").innerHTML), e("formErr").innerHTML, g);
+    ok("pw.other_topic_blocked", /비밀번호가 올바르지 않습니다\./.test(e("formErr").innerHTML), e("formErr").innerHTML, g);
     eq("pw.other_topic_no_result", e("stepResult").hidden, true, g);
 
-    // 체크 없이 올바른 비밀번호만 → 체크 요구 차단
-    e("payChk").checked = false;
-    e("payPw").value = "M8K429";
-    e("goBtn").dispatch("click");
-    ok("gate.chk_required_with_pw", /입금을 완료했습니다/.test(e("formErr").innerHTML), e("formErr").innerHTML, g);
-    eq("gate.chk_required_no_result", e("stepResult").hidden, true, g);
-
-    // 체크 + 정답(소문자·앞뒤 공백) → 통과
-    e("payChk").checked = true;
+    // 정답(소문자·앞뒤 공백)만으로 통과 — 입금 체크 없음
     e("payPw").value = "  m8k429 ";
     e("goBtn").dispatch("click");
     eq("read.loading_shown", e("stepLoading").hidden, false, g);
     env.flush(500);
     eq("read.stepResult_visible", e("stepResult").hidden, false, g);
-    eq("read.title", e("resultTitle").textContent, "종합사주 풀이", g);
+    eq("read.title", e("resultTitle").textContent, "종합사주 풀이 · 2027년 운세 (2026년 비교)", g);
+    ok("read.has_2027_compare", /2027년 정미년/.test(e("sectionsWrap").innerHTML) && /2026년 병오년의 흐름과 비교하면 2027년 정미년에는/.test(e("sectionsWrap").innerHTML), "2027년 정미년 중심 · 2026년 병오년 비교", g);
     ok("read.chart_has_원국표", /사주 원국표/.test(e("chartWrap").innerHTML), "chart card", g);
     ok("read.chart_has_8글자", /壬/.test(e("chartWrap").innerHTML) && /庚/.test(e("chartWrap").innerHTML) && /申/.test(e("chartWrap").innerHTML), "壬戌·壬寅·庚申", g);
     ok("read.chart_has_chips", /일간/.test(e("chartWrap").innerHTML) && /강약/.test(e("chartWrap").innerHTML) && /용신/.test(e("chartWrap").innerHTML) && /세운/.test(e("chartWrap").innerHTML) && /현재 대운/.test(e("chartWrap").innerHTML), "chips", g);
@@ -470,7 +457,7 @@
 
     // ── 5) 전체 복사 (execCommand 폴백) ──
     e("copyAllBtn").dispatch("click");
-    ok("copy.captured", !!env.getLastCopied() && /★ 종합사주 풀이/.test(env.getLastCopied()) && /사주 원국/.test(env.getLastCopied()), "plain text copy: " + String(env.getLastCopied()).slice(0, 60), g);
+    ok("copy.captured", !!env.getLastCopied() && /★ 종합사주 풀이 · 2027년 운세/.test(env.getLastCopied()) && /사주 원국/.test(env.getLastCopied()), "plain text copy: " + String(env.getLastCopied()).slice(0, 60), g);
     eq("copy.btn_label", e("copyAllBtn").textContent, "복사됨", g);
     env.flush(2000);
     eq("copy.btn_label_reset", e("copyAllBtn").textContent, "전체 복사", g);
@@ -480,11 +467,11 @@
     eq("hist.pane_on", e("paneHist").classList.contains("on"), true, g);
     eq("hist.item_count", e("histList").children.length, 1, g);
     var hitem = e("histList").children[0];
-    ok("hist.item_has_title", /종합사주 풀이/.test(hitem.children[0].innerHTML) && /김철호/.test(hitem.children[0].innerHTML), "history item", g);
+    ok("hist.item_has_title", /종합사주 풀이 · 2027년 운세/.test(hitem.children[0].innerHTML) && /김철호/.test(hitem.children[0].innerHTML), "history item", g);
     // 열람
     hitem.children[0].dispatch("click");
     eq("hist.open_stepResult", e("stepResult").hidden, false, g);
-    eq("hist.open_title", e("resultTitle").textContent, "종합사주 풀이", g);
+    eq("hist.open_title", e("resultTitle").textContent, "종합사주 풀이 · 2027년 운세 (2026년 비교)", g);
     ok("hist.open_saved_note", /저장된 풀이/.test(e("savedNote").innerHTML), e("savedNote").innerHTML, g);
     ok("hist.open_followup", /돈 모으는 법/.test(e("followupsWrap").innerHTML), "followup shown on reopen", g);
     // 삭제: 첫 탭은 확인, 두 번째 탭에서 삭제
@@ -508,7 +495,7 @@
     eq("admin.badge_visible", e("adminBadge").hidden, false, g);
     eq("admin.mode_test_saved", storage["saju_pwa_pay_mode"], "test", g);
 
-    // 관리자 모달: 14개 주제별 비밀번호 목록
+    // 관리자 모달: 14개 주제별 비밀번호 입력·🎲·📋 링크+비번 복사
     var pwList = e("adminPwList");
     eq("admin.pw_rows_14", pwList.children.length, 14, g);
     var EXPECT_PW = [
@@ -520,32 +507,57 @@
     var rowsOk = true, rowDetail = "";
     for (var r = 0; r < EXPECT_PW.length; r++) {
       var prow = pwList.children[r];
-      var pnm = prow.children[0].textContent, pcd = prow.children[1].textContent, pbtn = prow.children[2];
-      if (pnm !== EXPECT_PW[r][0] || pcd !== EXPECT_PW[r][1] || pbtn.textContent !== "복사" ||
-          pbtn.getAttribute("data-pw") !== EXPECT_PW[r][1]) {
-        rowsOk = false; rowDetail = pnm + ":" + pcd + ":" + pbtn.textContent; break;
+      var pnm = prow.children[0].textContent, pin = prow.children[1], pdice = prow.children[2], plink = prow.children[3];
+      if (pnm !== EXPECT_PW[r][0] || pin.value !== EXPECT_PW[r][1] || !pin.classList.contains("ampwin") ||
+          pdice.textContent !== "🎲" || plink.textContent !== "📋 링크+비번 복사") {
+        rowsOk = false; rowDetail = pnm + ":" + pin.value + ":" + pdice.textContent + ":" + plink.textContent; break;
       }
     }
     ok("admin.pw_list_matches", rowsOk, rowDetail, g);
     ok("admin.pw_free_excluded", pwList.innerHTML.indexOf("무료사주") === -1, "무료사주는 목록에 없어야 함", g);
 
-    // 개별 복사 버튼 → 해당 주제 비밀번호가 복사됨
-    var copyBtn0 = pwList.children[0].children[2];
-    pwList.dispatch("click", { target: copyBtn0 }, pwList);
-    eq("admin.pw_copy_value", env.getLastCopied(), "M8K429", g);
-    eq("admin.pw_copy_label", copyBtn0.textContent, "복사됨", g);
-    env.flush(1500);
-    eq("admin.pw_copy_label_reset", copyBtn0.textContent, "복사", g);
+    // 해시: sha256("sakura2027:주제:비번") — 링크에는 평문 비번이 아니라 해시만
+    ok("hash.known_vector", !!(global.SajuAuth && global.SajuAuth.hashPassword("종합사주", "M8K429") ===
+      "a465ede0e2ef8f49c190b5f38c9449c2eb412f92f23e486984895e044c6a0e9d"), "sha256 vector", g);
 
-    // 전체 복사 → 14줄
+    var row0 = pwList.children[0];
+    var linkBtn0 = row0.children[3];
+    pwList.dispatch("click", { target: linkBtn0 }, pwList);
+    var share0 = String(env.getLastCopied() || "");
+    var link0 = (share0.match(/링크: (\S+)/) || [])[1] || "";
+    var expectHash0 = global.SajuAuth.hashPassword("종합사주", "M8K429");
+    ok("admin.link_has_topic_hash", link0 === "https://example.github.io/saju-app/?t=" + encodeURIComponent("종합사주") + "&h=" + expectHash0, link0, g);
+    ok("admin.link_no_plain_pw", link0.indexOf("M8K429") === -1 && /h=[0-9a-f]{64}$/.test(link0), "link must carry only hash: " + link0, g);
+    ok("admin.share_text_has_pw", /^\[종합사주\] 사주풀이 2027/.test(share0) && /비밀번호: M8K429/.test(share0), share0, g);
+    eq("admin.link_copy_label", linkBtn0.textContent, "복사됨", g);
+    env.flush(1500);
+    eq("admin.link_copy_label_reset", linkBtn0.textContent, "📋 링크+비번 복사", g);
+
+    // 전체 링크+비번 복사 → 14개 주제 블록
     e("adminCopyAllBtn").dispatch("click");
     var copiedAll = String(env.getLastCopied() || "");
-    ok("admin.copy_all_14_lines", copiedAll.split("\n").length === 14 &&
-      /종합사주 M8K429/.test(copiedAll) && /신년운세 N7P318/.test(copiedAll) && /인간관계운 E2A957/.test(copiedAll),
-      copiedAll.slice(0, 90), g);
+    ok("admin.copy_all_14_blocks", (copiedAll.match(/링크: /g) || []).length === 14 &&
+      /\[종합사주\] 사주풀이 2027/.test(copiedAll) && /비밀번호: M8K429/.test(copiedAll) &&
+      /\[인간관계운\]/.test(copiedAll) && /비밀번호: E2A957/.test(copiedAll), copiedAll.slice(0, 90), g);
     eq("admin.copy_all_label", e("adminCopyAllBtn").textContent, "복사됨", g);
     env.flush(1500);
-    eq("admin.copy_all_label_reset", e("adminCopyAllBtn").textContent, "전체 복사", g);
+    eq("admin.copy_all_label_reset", e("adminCopyAllBtn").textContent, "전체 링크+비번 복사", g);
+
+    // 🎲 랜덤 새 비번 (4~6자리) — 신년운세 행
+    var row1 = pwList.children[1];
+    var dice1 = row1.children[2];
+    pwList.dispatch("click", { target: dice1 }, pwList);
+    var newPw1 = row1.children[1].value;
+    ok("admin.dice_new_pw", /^[A-Z0-9]{4,6}$/.test(newPw1) && newPw1 !== "N7P318", "random pw: " + newPw1, g);
+    var savedPw1 = JSON.parse(storage["saju_pwa_topic_pw_v1"] || "{}");
+    eq("admin.dice_saved", savedPw1["신년운세"], newPw1, g);
+    ok("admin.dice_toast", e("toast").textContent.indexOf("신년운세 새 비밀번호: " + newPw1) !== -1, e("toast").textContent, g);
+
+    // 직접 입력 — 종합사주 비번을 new123 으로 변경 (input 이벤트 → 대문자 저장)
+    var inp0 = row0.children[1];
+    inp0.value = "new123";
+    pwList.dispatch("input", { target: inp0 }, pwList);
+    eq("admin.edit_saved", JSON.parse(storage["saju_pwa_topic_pw_v1"] || "{}")["종합사주"], "NEW123", g);
 
     // 모달 닫기 → 관리자 상태 유지(배지 보임), 배지 탭으로 다시 열기
     e("adminCloseBtn").dispatch("click");
@@ -560,14 +572,30 @@
     e("payModeSeg").dispatch("click", { target: segBtns[1] }, e("payModeSeg"));
     eq("admin.seg_real_saved", storage["saju_pwa_pay_mode"], "real", g);
     eq("admin.seg_real_label", segBtns[1].classList.contains("on"), true, g);
+
+    // 실제 모드: 바꾼 새 비번만 통과, 기존 기본 비번은 차단
+    e("topicGrid").children[0].dispatch("click"); // 종합사주
+    eq("paid.real_badge", e("payModeBadge").textContent, "비밀번호 입력", g);
+    e("name").value = "김철호"; e("bdate").value = "1982-02-06"; e("cal").value = "양력"; e("btime").value = "0";
+    pills = e("gender").children; pills[0].dispatch("click", { target: pills[0] }, e("gender"));
+    e("payPw").value = "M8K429";
+    e("goBtn").dispatch("click");
+    ok("pw.old_default_rejected", /비밀번호가 올바르지 않습니다/.test(e("formErr").innerHTML) && e("stepResult").hidden === true, e("formErr").innerHTML, g);
+    e("payPw").value = "new123";
+    e("goBtn").dispatch("click");
+    env.flush(500);
+    eq("pw.new_password_opens", e("stepResult").hidden, false, g);
+    eq("pw.new_password_title", e("resultTitle").textContent, "종합사주 풀이 · 2027년 운세 (2026년 비교)", g);
+
     e("payModeSeg").dispatch("click", { target: segBtns[0] }, e("payModeSeg"));
     eq("admin.seg_test_saved", storage["saju_pwa_pay_mode"], "test", g);
     eq("admin.seg_test_label", segBtns[0].classList.contains("on"), true, g);
     e("adminCloseBtn").dispatch("click");
     eq("admin.closed_for_test", e("previewBar").hidden, true, g);
 
-    // 테스트 모드: 입금 체크·비밀번호 없이 풀이 통과 (음력 윤달 + 상대방 궁합)
+    // 테스트 모드: 비밀번호 없이 풀이 통과 (음력 윤달 + 상대방 궁합), 연인궁합은 5,000원
     e("topicGrid").children[3].dispatch("click"); // 연인궁합 (idx 3)
+    eq("admin.topic_price_5000", e("payAmount").textContent, "5,000원", g);
     eq("admin.partner_visible", e("partnerBox").hidden, false, g);
     eq("admin.badge_test", e("payModeBadge").textContent, "미리보기 · 테스트", g);
     eq("admin.testNote_visible", e("testNote").hidden, false, g);
@@ -576,7 +604,6 @@
     pills = e("gender").children; pills[0].dispatch("click", { target: pills[0] }, e("gender"));
     e("pdate").value = "1985-09-14"; e("pcal").value = "양력"; e("ptime").value = "10";
     var ppills = e("pgender").children; ppills[1].dispatch("click", { target: ppills[1] }, e("pgender"));
-    e("payChk").checked = false;
     e("goBtn").dispatch("click");
     env.flush(500);
     eq("admin.testmode_no_paychk_stepResult", e("stepResult").hidden, false, g);
@@ -602,6 +629,44 @@
     env2.$("topicGrid").children[0].dispatch("click");
     eq("preview.url_badge_test", env2.$("payModeBadge").textContent, "미리보기 · 테스트", g);
     eq("preview.url_pw_hidden", env2.$("payPwWrap").hidden, true, g);
+
+    // ── 8-2) 공유 링크(?t=주제&h=해시)를 받은 상대방 기기: 새 비번만 열린다 ──
+    var linkHash = global.SajuAuth.hashPassword("종합사주", "NEW123");
+    var shareSearch = "?t=" + encodeURIComponent("종합사주") + "&h=" + linkHash;
+    ok("link.url_no_plain_pw", shareSearch.indexOf("NEW123") === -1, shareSearch, g);
+    var shareStorage = {};
+    var env4 = createEnvironment(src, { storage: shareStorage, search: shareSearch });
+    eq("link.auto_form", env4.$("stepForm").hidden, false, g);
+    eq("link.auto_topic", env4.$("formTitle").textContent, "종합사주 · 정보 입력", g);
+    eq("link.paybox_visible", env4.$("payBox").hidden, false, g);
+    eq("link.pw_visible", env4.$("payPwWrap").hidden, false, g);
+    eq("link.badge_real", env4.$("payModeBadge").textContent, "비밀번호 입력", g);
+    ok("link.hash_saved", JSON.parse(shareStorage["saju_pwa_link_hash_v1"] || "{}")["종합사주"] === linkHash, "link hash saved", g);
+    env4.$("name").value = "상대"; env4.$("bdate").value = "1990-05-05"; env4.$("cal").value = "양력"; env4.$("btime").value = "0";
+    var g4 = env4.$("gender").children; g4[1].dispatch("click", { target: g4[1] }, env4.$("gender"));
+    // 기존 기본 비번·오답은 차단
+    env4.$("payPw").value = "M8K429";
+    env4.$("goBtn").dispatch("click");
+    ok("link.old_default_blocked", /비밀번호가 올바르지 않습니다/.test(env4.$("formErr").innerHTML) && env4.$("stepResult").hidden === true, env4.$("formErr").innerHTML, g);
+    env4.$("payPw").value = "WRONG1";
+    env4.$("goBtn").dispatch("click");
+    ok("link.wrong_blocked", /비밀번호가 올바르지 않습니다/.test(env4.$("formErr").innerHTML) && env4.$("stepResult").hidden === true, env4.$("formErr").innerHTML, g);
+    // 철호 님이 알려 준 새 비번 → 해시 일치 → 즉시 풀이
+    env4.$("payPw").value = "new123";
+    env4.$("goBtn").dispatch("click");
+    env4.flush(500);
+    eq("link.new_pw_opens", env4.$("stepResult").hidden, false, g);
+    eq("link.new_pw_title", env4.$("resultTitle").textContent, "종합사주 풀이 · 2027년 운세 (2026년 비교)", g);
+    ok("link.saved_reading", JSON.parse(shareStorage["saju_pwa_readings_v1"] || "[]").length === 1, "recipient reading saved", g);
+    // 같은 기기에서 링크 없는 기본 주소로 다시 열어도 저장된 해시로 새 비번이 계속 동작
+    var env4b = createEnvironment(src, { storage: shareStorage, search: "" });
+    env4b.$("topicGrid").children[0].dispatch("click");
+    env4b.$("bdate").value = "1990-05-05"; env4b.$("btime").value = "0";
+    var g4b = env4b.$("gender").children; g4b[1].dispatch("click", { target: g4b[1] }, env4b.$("gender"));
+    env4b.$("payPw").value = "NEW123";
+    env4b.$("goBtn").dispatch("click");
+    env4b.flush(500);
+    eq("link.reopen_without_query_ok", env4b.$("stepResult").hidden, false, g);
 
     // ── 9) 복사 시트 폴백 (execCommand 실패 + clipboard 없음) ──
     var env3 = createEnvironment(src, { storage: {}, execCopyOk: false });

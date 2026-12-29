@@ -243,8 +243,8 @@
         var sum = {};
         ["name", "gender", "hour_known", "hour_label", "solar", "solar_label", "lunar_label",
           "cal", "month_term", "day_stem", "day_branch", "day_elem", "day_elem_ko", "day_yang",
-          "month_branch", "month_elem", "age", "seun_year_now", "seed", "gods", "elem_visible",
-          "top_gods", "god_present", "cur_daewoon", "seun_now", "seun_next", "daewoon", "strength"].forEach(function (k) {
+          "month_branch", "month_elem", "age", "seun_year_now", "compare_year", "seed", "gods", "elem_visible",
+          "top_gods", "god_present", "cur_daewoon", "seun_prev", "seun_now", "seun_next", "daewoon", "strength"].forEach(function (k) {
             sum[k] = ctx[k];
           });
         sum.now = { year: ctx.now.year, month: ctx.now.month, day: ctx.now.day };
@@ -306,15 +306,62 @@
       var expectOrder = ["종합사주", "신년운세", "무료사주", "연인궁합", "결혼운", "연애운", "재회운", "재물운",
         "건강운", "취업·직장운", "이직운", "자녀운", "합격운", "이동·이사운", "인간관계운"];
       eq("topics.order", tp.map(function (t) { return t.key; }), expectOrder, g);
-      ok("topics.price.종합사주", Content.price_of("종합사주") === 25000, "price", g);
-      ok("topics.price.신년운세", Content.price_of("신년운세") === 25000, "price", g);
+      ok("topics.price.종합사주", Content.price_of("종합사주") === 15000, "price", g);
+      ok("topics.price.신년운세", Content.price_of("신년운세") === 15000, "price", g);
       ok("topics.price.무료사주", Content.price_of("무료사주") === 0, "price", g);
       ["연인궁합", "결혼운", "연애운", "재회운", "재물운", "건강운", "취업·직장운", "이직운", "자녀운", "합격운", "이동·이사운", "인간관계운"].forEach(function (k) {
-        ok("topics.price." + k, Content.price_of(k) === 15000, "price", g);
+        ok("topics.price." + k, Content.price_of(k) === 5000, "price", g);
       });
+      ok("topics.tp.price.sum", tp.reduce(function (s, t) { return s + t.price; }, 0) === 15000 * 2 + 5000 * 12, "topicsPayload price sum", g);
       ok("topics.partner.연인궁합", Content.TOPICS["연인궁합"].partner === true, "partner", g);
       ok("topics.partner.재회운", Content.TOPICS["재회운"].partner === true, "partner", g);
       ok("topics.partner.종합사주", Content.TOPICS["종합사주"].partner === false, "partner", g);
+    })();
+
+    // ── 9-2) 2027년 정미년 중심 · 2026년 병오년 비교 ──
+    (function () {
+      var g = "year2027";
+      var ctx = Saju.full_context(cases[0], null, NOW_MS);
+      ok("y2027.focus", ctx.seun_year_now === 2027 && ctx.compare_year === 2026, "focus " + ctx.seun_year_now + " compare " + ctx.compare_year, g);
+      ok("y2027.seun_now", ctx.seun_now.year === 2027 && ctx.seun_now.pillar === "丁未" && ctx.seun_now.ko === "정미", JSON.stringify(ctx.seun_now && ctx.seun_now.pillar), g);
+      ok("y2027.seun_prev", ctx.seun_prev.year === 2026 && ctx.seun_prev.pillar === "丙午" && ctx.seun_prev.ko === "병오", JSON.stringify(ctx.seun_prev && ctx.seun_prev.pillar), g);
+      ok("y2027.seun_next", ctx.seun_next.year === 2028, "next " + ctx.seun_next.year, g);
+      var now2028 = Date.UTC(2028, 2, 10, 3, 0);
+      var c28 = Saju.full_context(cases[0], null, now2028);
+      ok("y2027.rule_2028", c28.seun_year_now === 2028 && c28.compare_year === 2027, "2028 focus " + c28.seun_year_now, g);
+      var nowJan27 = Date.UTC(2027, 0, 20, 3, 0);
+      ok("y2027.rule_jan2027", Saju.full_context(cases[0], null, nowJan27).seun_year_now === 2027, "jan 2027 still focus 2027", g);
+
+      var birth = cases[0];
+      var ny = Content.buildReading({ topic: "신년운세", name: "김철호", birth: birth }, NOW_MS);
+      ok("y2027.ny_title", ny.title === "2027년 정미년 신년운세 (2026년 비교)", ny.title, g);
+      var nyTitles = ny.sections.map(function (s) { return s.title; });
+      ok("y2027.ny_total_title", nyTitles[0] === "2027년 정미년 신년 총운 (2026년 병오년 비교)", nyTitles[0], g);
+      ok("y2027.ny_review_section", nyTitles.indexOf("2026년 병오년 돌아보기 — 2027년과의 비교") !== -1, nyTitles.join("|"), g);
+      ok("y2027.ny_month_title", nyTitles.some(function (t) { return t === "2027년 1월~12월 월별 운세 (2026년 비교)"; }), nyTitles.join("|"), g);
+      var nyAll = ny.sections.map(function (s) { return s.body; }).join("\n");
+      ok("y2027.ny_compare_phrase", nyAll.indexOf("2026년 병오년의 흐름과 비교하면 2027년 정미년에는") !== -1, "compare phrase missing", g);
+      ok("y2027.ny_no_2026_old_year", nyAll.indexOf("2026년 丙午(병오)년입니다") === -1, "old 2026 seun text present", g);
+
+      var jh = Content.buildReading({ topic: "종합사주", name: "김철호", birth: birth }, NOW_MS);
+      ok("y2027.jh_title", jh.title === "종합사주 풀이 · 2027년 운세 (2026년 비교)", jh.title, g);
+      var jhFlow = jh.sections.filter(function (s) { return s.title.indexOf("올해의 흐름") !== -1; })[0];
+      ok("y2027.jh_flow_title", !!jhFlow && jhFlow.title.indexOf("2027년 정미년") !== -1 && jhFlow.title.indexOf("2026년 병오년 비교") !== -1, jhFlow && jhFlow.title, g);
+      ok("y2027.jh_flow_body", !!jhFlow && jhFlow.body.indexOf("2027년은 丁未(정미)년입니다") !== -1 && jhFlow.body.indexOf("2026년 병오년의 흐름과 비교하면 2027년 정미년에는") !== -1, "flow body", g);
+
+      var fr = Content.buildReading({ topic: "무료사주", name: "김철호", birth: birth }, NOW_MS);
+      var frFlow = fr.sections.filter(function (s) { return s.title.indexOf("올해의 운세 흐름") !== -1; })[0];
+      ok("y2027.free_flow", !!frFlow && frFlow.title.indexOf("2027년 정미년") !== -1 && frFlow.body.indexOf("2027년 정미년") !== -1, frFlow && frFlow.title, g);
+
+      var cv = Saju.chart_view(birth, NOW_MS);
+      ok("y2027.chart_seun", cv.focus_year === 2027 && cv.compare_year === 2026 && cv.seun.length === 2 &&
+        cv.seun[0].year === 2027 && cv.seun[0].role === "기준" && cv.seun[1].year === 2026 && cv.seun[1].role === "비교", JSON.stringify(cv.seun), g);
+      ok("y2027.chart_pillars", cv.seun[0].pillar === "丁未(정미)" && cv.seun[1].pillar === "丙午(병오)", JSON.stringify(cv.seun), g);
+
+      var desc = Content.topicsPayload()[1].desc;
+      ok("y2027.topic_desc", desc.indexOf("2027년 운세") !== -1 && desc.indexOf("2026년 비교") !== -1, desc, g);
+      var follow = Content.answerFollowFor(ny, "올해 이직해도 될까요?", NOW_MS);
+      ok("y2027.follow_this_year", follow.a.indexOf("2027년") !== -1, follow.a.slice(0, 80), g);
     })();
 
     // ── 10) 오류 처리 ──

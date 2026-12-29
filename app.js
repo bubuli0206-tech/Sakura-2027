@@ -17,7 +17,9 @@
 
   var ACCOUNT = { bank: "신한은행", number: "110-214-365329", holder: "김철호" };
 
-  /* 14개 유료 주제별 입금 확인 비밀번호 (미니앱 `命 사주풀이`와 동일, 무료사주 제외) */
+  /* 14개 유료 주제별 기본 비밀번호 (미니앱 `命 사주풀이`와 동일, 무료사주 제외).
+   * 관리자 모달에서 바꾼 새 비밀번호는 이 기기의 localStorage(LS_TOPIC_PW)에 저장되고,
+   * 상대방에게는 평문 대신 해시 토큰(?t=주제&h=해시)이 들어간 링크와 비밀번호를 함께 보낸다. */
   var TOPIC_PASSWORDS = {
     "종합사주": "M8K429",
     "신년운세": "N7P318",
@@ -34,10 +36,14 @@
     "이동·이사운": "Y4Z168",
     "인간관계운": "E2A957"
   };
+  var HASH_SALT = "sakura2027";
+  var RAND_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   var LS_READINGS = "saju_pwa_readings_v1";
   var LS_PAYMODE = "saju_pwa_pay_mode";
   var LS_UNLOCKED = "saju_pwa_preview_unlocked";
   var LS_INSTALL = "saju_pwa_install_dismissed";
+  var LS_TOPIC_PW = "saju_pwa_topic_pw_v1";
+  var LS_LINK_HASH = "saju_pwa_link_hash_v1";
   var MAX_HISTORY = 30;
   var MAX_FOLLOWUPS = Content.MAX_FOLLOWUPS || 30;
 
@@ -65,7 +71,10 @@
     deferredPrompt: null,
     sealTaps: 0,
     sealTimer: null,
-    adminModalOpen: false
+    adminModalOpen: false,
+    topicPw: {},
+    linkHashes: {},
+    sharedTopic: ""
   };
 
   /* ── 유틸 ── */
@@ -80,14 +89,22 @@
   }
   function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function loadMap(k) {
+    try {
+      var v = JSON.parse(lsGet(k) || "{}");
+      if (v && typeof v === "object" && !Array.isArray(v)) return v;
+    } catch (e) {}
+    return {};
+  }
+  function saveMap(k, obj) { lsSet(k, JSON.stringify(obj || {})); }
 
   function priceOf(key) {
     for (var i = 0; i < state.topics.length; i++) { if (state.topics[i].key === key) return state.topics[i].price; }
-    return 15000;
+    return 5000;
   }
   function topicInfo(key) {
     for (var i = 0; i < state.topics.length; i++) { if (state.topics[i].key === key) return state.topics[i]; }
-    return { key: key, price: 15000, partner: false };
+    return { key: key, price: 5000, partner: false };
   }
   function paidTopicKeys() {
     var out = [];
@@ -100,7 +117,137 @@
     return String(s == null ? "" : s).replace(/^\s+|\s+$/g, "").toUpperCase();
   }
   function passwordOf(key) {
+    if (Object.prototype.hasOwnProperty.call(state.topicPw, key) && state.topicPw[key]) return normPw(state.topicPw[key]);
     return Object.prototype.hasOwnProperty.call(TOPIC_PASSWORDS, key) ? TOPIC_PASSWORDS[key] : "";
+  }
+
+  /* ── 비밀번호 해시 (동기 SHA-256, 순수 JS) ──
+   * 공유 링크에는 평문 대신 h = sha256("sakura2027:" + 주제 + ":" + 비밀번호) 만 싣는다.
+   * 상대방 기기에서는 입력한 비밀번호의 해시가 링크의 h 와 같으면 풀이가 열린다. (서버 불필요) */
+  function utf8Bytes(str) {
+    var out = [], i = 0, c, c2;
+    while (i < str.length) {
+      c = str.charCodeAt(i++);
+      if (c >= 0xD800 && c <= 0xDBFF && i < str.length) {
+        c2 = str.charCodeAt(i++);
+        c = 0x10000 + ((c - 0xD800) << 10) + (c2 - 0xDC00);
+      }
+      if (c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xC0 | (c >> 6), 0x80 | (c & 63));
+      else if (c < 0x10000) out.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+      else out.push(0xF0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    return out;
+  }
+  function _rotr(x, n) { return ((x >>> n) | (x << (32 - n))) >>> 0; }
+  function sha256Hex(str) {
+    var K = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    ];
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var bytes = utf8Bytes(str);
+    var l = bytes.length;
+    var bitHi = Math.floor(l / 0x20000000);
+    var bitLo = (l << 3) >>> 0;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    bytes.push((bitHi >>> 24) & 255, (bitHi >>> 16) & 255, (bitHi >>> 8) & 255, bitHi & 255,
+      (bitLo >>> 24) & 255, (bitLo >>> 16) & 255, (bitLo >>> 8) & 255, bitLo & 255);
+    var w = new Array(64);
+    for (var off = 0; off < bytes.length; off += 64) {
+      var i;
+      for (i = 0; i < 16; i++) {
+        w[i] = ((bytes[off + i * 4] << 24) | (bytes[off + i * 4 + 1] << 16) | (bytes[off + i * 4 + 2] << 8) | bytes[off + i * 4 + 3]) >>> 0;
+      }
+      for (i = 16; i < 64; i++) {
+        var s0 = (_rotr(w[i - 15], 7) ^ _rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3)) >>> 0;
+        var s1 = (_rotr(w[i - 2], 17) ^ _rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10)) >>> 0;
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (i = 0; i < 64; i++) {
+        var S1 = (_rotr(e, 6) ^ _rotr(e, 11) ^ _rotr(e, 25)) >>> 0;
+        var ch = ((e & f) ^ ((~e) & g)) >>> 0;
+        var t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+        var S0 = (_rotr(a, 2) ^ _rotr(a, 13) ^ _rotr(a, 22)) >>> 0;
+        var maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+        var t2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0;
+        d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    var out = "";
+    for (var k = 0; k < 8; k++) {
+      var hx = (H[k] >>> 0).toString(16);
+      while (hx.length < 8) hx = "0" + hx;
+      out += hx;
+    }
+    return out;
+  }
+  function hashPassword(topic, pw) {
+    return sha256Hex(HASH_SALT + ":" + String(topic || "") + ":" + normPw(pw));
+  }
+  function randInt(n) {
+    try {
+      if (window.crypto && window.crypto.getRandomValues) {
+        var a = new Uint32Array(1);
+        window.crypto.getRandomValues(a);
+        return a[0] % n;
+      }
+    } catch (e) {}
+    return Math.floor(Math.random() * n);
+  }
+  function randomPassword() {
+    var len = 4 + randInt(3); // 4~6자리
+    var out = "";
+    for (var i = 0; i < len; i++) out += RAND_CHARS.charAt(randInt(RAND_CHARS.length));
+    return out;
+  }
+  function setTopicPassword(key, raw) {
+    var v = normPw(raw);
+    if (v) state.topicPw[key] = v;
+    else delete state.topicPw[key];
+    // 관리자 기기에서 비밀번호를 바꾸면 이전에 받아 두었던 공유 링크 해시는 무효화한다
+    if (state.linkHashes[key]) { delete state.linkHashes[key]; saveMap(LS_LINK_HASH, state.linkHashes); }
+    saveMap(LS_TOPIC_PW, state.topicPw);
+  }
+  /** 입력한 비밀번호가 이 주제를 열 수 있는지 판정. 링크 해시가 있으면 그 해시와 비교한다. */
+  function checkPassword(topic, raw) {
+    var entered = normPw(raw);
+    if (!entered) return false;
+    var h = state.linkHashes[topic];
+    if (h) {
+      if (hashPassword(topic, entered) === String(h).toLowerCase()) return true;
+      var own = normPw(state.topicPw[topic] || "");
+      if (own && entered === own) return true;
+      return false;
+    }
+    var local = normPw(passwordOf(topic));
+    return !!(local && entered === local);
+  }
+  function baseUrl() {
+    var href = String((window.location && window.location.href) || "");
+    href = href.split("#")[0].split("?")[0];
+    return href || "./";
+  }
+  function buildShareLink(key) {
+    return baseUrl() + "?t=" + encodeURIComponent(key) + "&h=" + hashPassword(key, passwordOf(key));
+  }
+  function buildShareText(key) {
+    return "[" + key + "] 사주풀이 2027\n링크: " + buildShareLink(key) + "\n비밀번호: " + passwordOf(key);
+  }
+
+  if (typeof window !== "undefined") {
+    window.SajuAuth = { hashPassword: hashPassword, normPassword: normPw, randomPassword: randomPassword, SALT: HASH_SALT };
   }
 
   var toastTimer = null;
@@ -188,39 +335,97 @@
     var test = state.payMode === "test";
     $("payAmount").textContent = won(price);
     var badge = $("payModeBadge");
-    badge.textContent = test ? "미리보기 · 테스트" : "실제 입금 확인";
+    badge.textContent = test ? "미리보기 · 테스트" : "비밀번호 입력";
     badge.classList.toggle("test", test);
     $("testNote").hidden = !test;
     $("payPwWrap").hidden = test;
   }
 
-  /* ── 관리자 모달: 14개 주제별 비밀번호 목록 ── */
+  /* ── 관리자 모달: 14개 주제별 비밀번호 입력·랜덤 생성·공유 링크+비번 복사 ── */
   function renderAdminPwList() {
     var box = $("adminPwList");
     if (!box) return;
     box.innerHTML = "";
     var keys = paidTopicKeys();
     for (var i = 0; i < keys.length; i++) {
-      var key = keys[i], pw = passwordOf(key);
+      var key = keys[i];
       var row = document.createElement("div");
       row.className = "ampwrow";
+      row.setAttribute("data-key", key);
       var nm = document.createElement("span");
       nm.className = "ampwname";
       nm.textContent = key;
-      var cd = document.createElement("code");
-      cd.className = "ampwcode";
-      cd.textContent = pw;
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "ampwcopy";
-      btn.textContent = "복사";
-      btn.setAttribute("data-pw", pw);
-      btn.setAttribute("aria-label", key + " 비밀번호 복사");
+      var inp = document.createElement("input");
+      inp.type = "text";
+      inp.className = "ampwin";
+      inp.value = passwordOf(key);
+      inp.setAttribute("data-key", key);
+      inp.setAttribute("aria-label", key + " 비밀번호");
+      inp.setAttribute("maxlength", "12");
+      inp.setAttribute("autocomplete", "off");
+      inp.setAttribute("autocapitalize", "characters");
+      inp.setAttribute("spellcheck", "false");
+      var dice = document.createElement("button");
+      dice.type = "button";
+      dice.className = "ampwdice";
+      dice.textContent = "🎲";
+      dice.title = "랜덤 새 비밀번호 (4~6자리)";
+      dice.setAttribute("data-key", key);
+      dice.setAttribute("aria-label", key + " 랜덤 새 비밀번호");
+      var link = document.createElement("button");
+      link.type = "button";
+      link.className = "ampwlink";
+      link.textContent = "📋 링크+비번 복사";
+      link.setAttribute("data-key", key);
+      link.setAttribute("aria-label", key + " 상대방에게 보낼 링크와 비밀번호 복사");
       row.appendChild(nm);
-      row.appendChild(cd);
-      row.appendChild(btn);
+      row.appendChild(inp);
+      row.appendChild(dice);
+      row.appendChild(link);
       box.appendChild(row);
     }
+  }
+
+  function adminRowOf(key) {
+    var box = $("adminPwList");
+    if (!box) return null;
+    for (var i = 0; i < box.children.length; i++) {
+      if (box.children[i].getAttribute("data-key") === key) return box.children[i];
+    }
+    return null;
+  }
+
+  function onAdminPwListClick(ev) {
+    var b = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+    if (!b) return;
+    var key = b.getAttribute("data-key");
+    if (!key) return;
+    if (b.classList.contains("ampwdice")) {
+      var pw = randomPassword();
+      setTopicPassword(key, pw);
+      var row = adminRowOf(key);
+      if (row) {
+        for (var i = 0; i < row.children.length; i++) {
+          if (row.children[i].classList.contains("ampwin")) row.children[i].value = pw;
+        }
+      }
+      showToast(key + " 새 비밀번호: " + pw);
+      return;
+    }
+    if (b.classList.contains("ampwlink")) {
+      copyText(buildShareText(key), function () {
+        b.textContent = "복사됨";
+        window.setTimeout(function () { if (b.textContent === "복사됨") b.textContent = "📋 링크+비번 복사"; }, 1400);
+      }, key + " 공유 링크+비밀번호");
+    }
+  }
+
+  function onAdminPwListInput(ev) {
+    var t = ev.target;
+    if (!t || !t.classList || !t.classList.contains("ampwin")) return;
+    var key = t.getAttribute("data-key");
+    if (!key) return;
+    setTopicPassword(key, t.value);
   }
 
   /* ── 주제 목록 ── */
@@ -242,7 +447,6 @@
     var info = topicInfo(key);
     $("formTitle").textContent = key + " · 정보 입력";
     $("partnerBox").hidden = !info.partner;
-    $("payChk").checked = false;
     if ($("payPw")) $("payPw").value = "";
     refreshPayBox();
     $("formErr").innerHTML = "";
@@ -318,17 +522,13 @@
       return;
     }
     if (priceOf(topic) > 0 && state.payMode === "real") {
-      if (!$("payChk").checked) {
-        showFormErr('입금 완료 후 "입금을 완료했습니다"에 체크해 주세요.');
-        return;
-      }
       var entered = normPw($("payPw").value);
       if (!entered) {
-        showFormErr("입금 확인 비밀번호를 입력해 주세요.");
+        showFormErr("비밀번호를 입력해 주세요.");
         return;
       }
-      if (entered !== normPw(passwordOf(topic))) {
-        showFormErr("입금 확인 비밀번호가 올바르지 않습니다.");
+      if (!checkPassword(topic, entered)) {
+        showFormErr("비밀번호가 올바르지 않습니다.");
         return;
       }
     }
@@ -412,7 +612,7 @@
       ["용신", chart.yongsin],
       ["희신", chart.huisun],
       ["현재 대운", chart.daewoon.pillar + " " + chart.daewoon.age],
-      ["세운", chart.seun.map(function (s) { return s.year + " " + s.pillar; }).join(" / ")]
+      ["세운", chart.seun.map(function (s) { return s.year + " " + s.pillar + (s.role ? " " + s.role : ""); }).join(" / ")]
     ].map(function (c) {
       return '<span class="chip"><b>' + esc(c[0]) + '</b><span class="v">' + esc(c[1]) + "</span></span>";
     }).join("");
@@ -760,30 +960,48 @@
     });
   }
 
-  /* ── 초기화 ── */
-  function isPreviewUrl(search) {
-    // URLSearchParams 없이도 "?preview=1" 을 읽는다 (구형 웹뷰 대비)
+  /* ── 주소(query) 파싱 ── */
+  function parseQuery(search) {
+    var out = {};
     var s = String(search || "");
     var q = s.indexOf("?");
     if (q !== -1) s = s.slice(q + 1);
+    var h = s.indexOf("#");
+    if (h !== -1) s = s.slice(0, h);
     var parts = s.split("&");
     for (var i = 0; i < parts.length; i++) {
-      var kv = parts[i].split("=");
-      var k = kv[0] || "";
-      try { k = decodeURIComponent(k); } catch (e) {}
-      if (k === "preview") {
-        var v = kv.length > 1 ? kv[1] : "";
-        try { v = decodeURIComponent(v); } catch (e) {}
-        if (v === "1" || v === "true" || v === "yes") return true;
-      }
+      if (!parts[i]) continue;
+      var eq = parts[i].indexOf("=");
+      var k = eq === -1 ? parts[i] : parts[i].slice(0, eq);
+      var v = eq === -1 ? "" : parts[i].slice(eq + 1);
+      try { k = decodeURIComponent(k.replace(/\+/g, " ")); } catch (e) {}
+      try { v = decodeURIComponent(v.replace(/\+/g, " ")); } catch (e) {}
+      out[k] = v;
     }
-    return false;
+    return out;
+  }
+  function isPreviewUrl(search) {
+    var v = parseQuery(search).preview || "";
+    return v === "1" || v === "true" || v === "yes";
   }
 
   function init() {
     state.topics = Content.topicsPayload();
     var acct = ACCOUNT;
     $("acctText").textContent = acct.bank + " " + acct.number + " (" + acct.holder + ")";
+
+    // 저장된 관리자 비밀번호·공유 링크 해시
+    state.topicPw = loadMap(LS_TOPIC_PW);
+    state.linkHashes = loadMap(LS_LINK_HASH);
+
+    // 공유 링크(?t=주제&h=해시)로 열렸으면 해시를 저장하고 그 주제 폼을 바로 연다
+    var query = parseQuery(window.location.search);
+    if (query.t && query.h && /^[0-9a-fA-F]{32,128}$/.test(String(query.h))) {
+      var lt = String(query.t);
+      state.linkHashes[lt] = String(query.h).toLowerCase();
+      saveMap(LS_LINK_HASH, state.linkHashes);
+      state.sharedTopic = lt;
+    }
 
     // 관리자(미리보기) 상태
     var urlPreview = isPreviewUrl(window.location.search);
@@ -823,25 +1041,18 @@
     $("previewBar").addEventListener("click", function (ev) {
       if (ev.target === $("previewBar")) closeAdminModal();
     });
-    $("adminPwList").addEventListener("click", function (ev) {
-      var b = ev.target && ev.target.closest ? ev.target.closest("button") : null;
-      if (!b) return;
-      var pw = b.getAttribute("data-pw");
-      if (!pw) return;
-      copyText(pw, function () {
-        b.textContent = "복사됨";
-        window.setTimeout(function () { if (b.textContent === "복사됨") b.textContent = "복사"; }, 1400);
-      }, "비밀번호 복사");
-    });
+    $("adminPwList").addEventListener("click", onAdminPwListClick);
+    $("adminPwList").addEventListener("input", onAdminPwListInput);
+    $("adminPwList").addEventListener("change", onAdminPwListInput);
     $("adminCopyAllBtn").addEventListener("click", function () {
       var btn = $("adminCopyAllBtn");
       var keys = paidTopicKeys();
-      var lines = [];
-      for (var i = 0; i < keys.length; i++) lines.push(keys[i] + " " + passwordOf(keys[i]));
-      copyText(lines.join("\n"), function () {
+      var blocks = [];
+      for (var i = 0; i < keys.length; i++) blocks.push(buildShareText(keys[i]));
+      copyText(blocks.join("\n\n"), function () {
         btn.textContent = "복사됨";
-        window.setTimeout(function () { if (btn.textContent === "복사됨") btn.textContent = "전체 복사"; }, 1400);
-      }, "주제별 비밀번호 전체");
+        window.setTimeout(function () { if (btn.textContent === "복사됨") btn.textContent = "전체 링크+비번 복사"; }, 1400);
+      }, "주제별 공유 링크와 비밀번호 전체");
     });
 
     // 헤더 낙관 5연속 탭 → 관리자(테스트) 모드 토글
@@ -890,6 +1101,18 @@
     setupInstallUi();
     registerServiceWorker();
     showStep("stepTopic");
+
+    // 공유 링크(?t=&h=) 로 열린 경우: 해당 주제 폼을 바로 연다
+    if (state.sharedTopic) {
+      var st = state.sharedTopic, okTopic = false;
+      for (var ti = 0; ti < state.topics.length; ti++) {
+        if (state.topics[ti].key === st && state.topics[ti].price > 0) { okTopic = true; break; }
+      }
+      if (okTopic) {
+        chooseTopic(st);
+        showToast("공유 링크로 열렸습니다. 안내받은 비밀번호를 입력해 주세요.");
+      }
+    }
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

@@ -314,6 +314,41 @@
     "관성": "책임과 명예의 기운", "인성": "배움과 회복의 기운"
   };
 
+  /* ── 세운 기준 연도 (2027년 정미년 중심 · 2026년 병오년 비교) ── */
+  var YEAR_FOCUS = {
+    year: 2027, pillar: "丁未", ko: "정미", label: "정미년", animal: "양",
+    compare_year: 2026, compare_pillar: "丙午", compare_ko: "병오", compare_label: "병오년", compare_animal: "말",
+    headline: "2027년 운세 (2026년 비교)"
+  };
+  var FOCUS_YEAR = YEAR_FOCUS.year;
+  var COMPARE_YEAR = YEAR_FOCUS.compare_year;
+
+  // 세운 기운이 이 사주에 어떻게 작용하는지에 대한 한 줄 평가
+  var YEAR_FAVOR_TEXT = {
+    "favor": "용신·희신인 %(ys)s·%(hs)s 기운이 받쳐 주어 막혀 있던 일이 풀리고 판단이 맑아지는 해",
+    "heavy": "이미 두터운 %(strong)s 기운이 더해져 같은 방향으로 밀면 지칠 수 있는 해",
+    "neutral": "용신과 직접 맞물리지는 않지만 새 흐름을 만들어 변화가 찾아오는 해"
+  };
+
+  // 2026년(병오) → 2027년(정미) 전환 비교 문장. 키는 (2026 평가|2027 평가).
+  var YEAR_SHIFT_TEXT = {
+    "favor|favor": "용신·희신 기운이 한 해 더 이어져, 지난해에 쌓아 올린 흐름을 그대로 이어받아 결실로 맺기 좋습니다.",
+    "favor|heavy": "지난해 받은 %(ys)s·%(hs)s 기운 대신 %(strong)s 기운이 더해지니, 얻은 성과를 지키는 데 집중하고 속도를 반 걸음 늦추는 선택이 필요합니다.",
+    "favor|neutral": "지난해 힘이 실렸던 자리에서 한 발 물러나, 새로 들어오는 %(fg)s 쪽으로 판을 다시 짜는 해가 됩니다.",
+    "heavy|favor": "강했던 %(strong)s 기운 대신 용신·희신인 %(ys)s·%(hs)s 기운이 들어와, 지난해 무겁게 눌려 있던 자리가 한결 풀리고 숨통이 트입니다.",
+    "heavy|heavy": "%(strong)s 기운이 두 해에 걸쳐 겹치니, 지난해의 피로를 이어받지 않도록 일을 덜어내고 몸을 먼저 챙겨야 합니다.",
+    "heavy|neutral": "무거웠던 %(strong)s 기운이 한풀 꺾이고 %(fg)s이 들어와, 막혀 있던 자리에서 새 방향을 찾는 변화가 생깁니다.",
+    "neutral|favor": "방향을 잡기 어려웠던 지난해와 달리 용신·희신인 %(ys)s·%(hs)s 기운이 들어와, 미뤄 둔 결정을 꺼내기에 좋습니다.",
+    "neutral|heavy": "%(strong)s 기운이 더해지니, 새로 벌이기보다 지난해 해 온 일을 다듬고 속도를 조절하는 편이 안전합니다.",
+    "neutral|neutral": "%(pg)s에서 %(fg)s으로 중심이 옮겨 가, 같은 흐름을 반복하기보다 새 국면을 여는 쪽으로 움직입니다."
+  };
+
+  // 2026년과 2027년의 십성 그룹이 같을 때 쓰는 전환 문장
+  var SAME_GROUP_SHIFT_TEXT = "%(pg)s이 한 해 더 이어지지만 천간이 %(pgs)s에서 %(fgs_j)s, 지지가 %(pgb)s에서 %(fgb_j)s 바뀌어 같은 기운 안에서도 일이 풀리는 결이 달라집니다.";
+
+  // 월별 흐름 비교 문장
+  var MONTH_COMPARE_TEXT = "월별로 견주면 %(cy)d년 %(ck)s에는 %(pg)s에 기운이 열리고 %(pb)s에 주의가 필요했습니다. %(fy)d년 %(fk)s에는 %(fg)s이 기회의 달이고, %(fb)s에는 큰 지출과 무리한 확정을 피하세요.";
+
   var STRENGTH_TEXT = {
     "strong": "일간을 돕는 기운이 전체의 {ratio}%로 넉넉합니다. 자기 주관이 뚜렷하고 한번 마음먹으면 밀어붙이는 힘이 있어 주변에서 쉽게 흔들리지 않는 사람으로 봅니다. 다만 내 힘으로만 해결하려는 습관이 생기면 주변이 지치고, 일이 필요 이상으로 커질 수 있습니다.",
     "mid_strong": "일간을 돕는 기운이 {ratio}%로 약간 넉넉한 편입니다. 스스로 판단하고 결정하는 힘이 좋고, 맡은 일은 끝까지 해내는 편입니다. 강한 쪽이라기보다 균형이 잡힌 힘이니, 주변의 의견을 들어주는 여유만 더하면 훨씬 부드러워집니다.",
@@ -323,13 +358,13 @@
 
   /* ═══════════════════════════ 주제 정의 ═══════════════════════════ */
 
-  var PRICE_SPECIAL = { "종합사주": 25000, "신년운세": 25000, "무료사주": 0 };
+  var PRICE_SPECIAL = { "종합사주": 15000, "신년운세": 15000, "무료사주": 0 };
 
   var TOPICS = {
     "종합사주": { desc: "타고난 사주 전체 풀이", partner: false, free: false,
-      flow: "사주 원국과 일간 오행, 타고난 기질과 성격, 십성으로 보는 재능과 잠재력, 직업운과 적성, 재물운과 돈의 흐름, 인간관계와 귀인운, 연애운, 결혼운과 배우자운, 오행과 체질·건강운, 신년운세와 올해의 흐름, 대운·세운과 인생의 전체 흐름, 용신 분석과 필요한 기운, 조심해야 할 시기와 선택, 개운법과 인생 방향, 종합 총평" },
-    "신년운세": { desc: "올해의 흐름과 월별 운세", partner: false, free: false,
-      flow: "신년 총운, 핵심 키워드, 직업운과 직장생활, 이직·사업운과 새로운 기회, 재물운, 연애운과 새로운 인연운, 결혼·가족운, 인간관계와 귀인운, 건강운, 이동·문서·시험운, 상반기와 하반기 흐름, 1월~12월 월별 운세, 기회가 들어오는 시기와 주의할 시기, 개운 방향, 종합 총평" },
+      flow: "사주 원국과 일간 오행, 타고난 기질과 성격, 십성으로 보는 재능과 잠재력, 직업운과 적성, 재물운과 돈의 흐름, 인간관계와 귀인운, 연애운, 결혼운과 배우자운, 오행과 체질·건강운, 2027년 운세와 올해의 흐름(2026년 비교), 대운·세운과 인생의 전체 흐름, 용신 분석과 필요한 기운, 조심해야 할 시기와 선택, 개운법과 인생 방향, 종합 총평" },
+    "신년운세": { desc: "2027년 운세 (2026년 비교)와 월별 운세", partner: false, free: false,
+      flow: "2026년 병오년과의 비교, 2027년 정미년 신년 총운, 핵심 키워드, 직업운과 직장생활, 이직·사업운과 새로운 기회, 재물운, 연애운과 새로운 인연운, 결혼·가족운, 인간관계와 귀인운, 건강운, 이동·문서·시험운, 상반기와 하반기 흐름, 2027년 1월~12월 월별 운세, 기회가 들어오는 시기와 주의할 시기, 개운 방향, 종합 총평" },
     "연인궁합": { desc: "두 사람의 오행 궁합", partner: true, free: false,
       flow: "두 사람의 사주 원국과 오행 궁합, 타고난 성향 비교, 서로 끌리는 이유와 인연의 특징, 연애 성향과 애정 표현 궁합, 대화 방식과 감정적 궁합, 갈등이 생기는 원인, 서로 부족한 부분과 보완 관계, 재물관과 현실생활 궁합, 결혼생활과 부부 궁합, 가족관계와 생활방식 궁합, 이별수·위기 시기와 주의점, 대운·세운으로 보는 인연 흐름, 관계를 오래 유지하기 위한 조언, 궁합 총평" },
     "결혼운": { desc: "배우자운과 결혼 시기", partner: false, free: false,
@@ -355,7 +390,7 @@
     "인간관계운": { desc: "사람복과 귀인운", partner: false, free: false,
       flow: "타고난 인간관계 성향, 사람복과 귀인운, 직장과 사회생활 인간관계, 갈등이 생기는 원인, 좋은 인연을 만나는 시기, 대운·세운으로 보는 인간관계운, 인간관계운 종합 조언" },
     "무료사주": { desc: "핵심만 간단히 보는 맛보기 풀이", partner: false, free: true,
-      flow: "사주 원국과 타고난 기질, 성격과 강점, 직업운과 사회운, 재물운, 연애운, 건강운, 올해의 운세 흐름, 종합 총평" }
+      flow: "사주 원국과 타고난 기질, 성격과 강점, 직업운과 사회운, 재물운, 연애운, 건강운, 2027년 운세 흐름(2026년 비교), 종합 총평" }
   };
 
   var TOPIC_ORDER = [
@@ -364,7 +399,7 @@
   ];
 
   function price_of(topic) {
-    return Object.prototype.hasOwnProperty.call(PRICE_SPECIAL, topic) ? PRICE_SPECIAL[topic] : 15000;
+    return Object.prototype.hasOwnProperty.call(PRICE_SPECIAL, topic) ? PRICE_SPECIAL[topic] : 5000;
   }
 
   /* ═══════════════════════════ 공통 도우미 ═══════════════════════════ */
@@ -461,15 +496,21 @@
     fe[c.ys] = true; fe[c.hs] = true;
     c.favor_elems = fe;
 
-    // 신년운세 대상 연도: 11~12월이면 다음 해
-    var now = c.now;
-    var cur_seun_year = c.seun_year_now;
-    c.target_year = now.month >= 11 ? cur_seun_year + 1 : cur_seun_year;
-    if (c.target_year === cur_seun_year) c.seun_target = c.seun_now;
-    else if (c.target_year === cur_seun_year + 1) c.seun_target = c.seun_next;
-    else c.seun_target = seun_for_year(p, c.target_year);
-    c.months_target = month_flow(c, c.target_year);
-    c.months_now = month_flow(c, cur_seun_year);
+    // 운세 기준 연도: 2027년(정미년) 중심, 2026년(병오년)은 비교 기준
+    var cur_seun_year = c.seun_year_now || FOCUS_YEAR;
+    if (cur_seun_year < FOCUS_YEAR) cur_seun_year = FOCUS_YEAR;
+    var compare_year = cur_seun_year === FOCUS_YEAR ? cur_seun_year - 1 : (c.compare_year || cur_seun_year - 1);
+    c.focus_year = cur_seun_year;
+    c.compare_year = compare_year;
+    c.seun_year_now = cur_seun_year;
+    c.target_year = cur_seun_year;
+    if (!(c.seun_now && c.seun_now.year === cur_seun_year)) c.seun_now = seun_for_year(p, cur_seun_year);
+    c.seun_target = c.seun_now;
+    if (!(c.seun_next && c.seun_next.year === cur_seun_year + 1)) c.seun_next = seun_for_year(p, cur_seun_year + 1);
+    if (!(c.seun_prev && c.seun_prev.year === compare_year)) c.seun_prev = seun_for_year(p, compare_year);
+    c.months_target = month_flow(c, cur_seun_year);
+    c.months_now = c.months_target;
+    c.months_prev = month_flow(c, compare_year);
     c.dw_now = c.cur_daewoon ? c.cur_daewoon : null;
     return c;
   }
@@ -626,6 +667,71 @@
     return head + body + joined;
   }
 
+  /* ─────────────────────── 2026년 비교 · 2027년 운세 기준 ─────────────────────── */
+  function fmtNamed(tpl, fill) {
+    return String(tpl).replace(/%\((\w+)\)[sd]/g, function (m, k) {
+      return Object.prototype.hasOwnProperty.call(fill, k) ? String(fill[k]) : m;
+    });
+  }
+
+  /** 세운 기운이 이 사주에 작용하는 방식: favor(용신·희신) / heavy(이미 강한 기운) / neutral */
+  function _seun_favor(c, s) {
+    if (c.favor_elems[s.elem_stem] || c.favor_elems[s.elem_branch]) return "favor";
+    var st = c.strength;
+    if (s.elem_stem === st.strongest || (s.elem_branch === st.strongest && (st.band === "strong" || st.band === "mid_strong"))) return "heavy";
+    return "neutral";
+  }
+
+  function _compare_fill(c, s_prev, s_focus) {
+    return {
+      ys: c.ys_ko, hs: c.hs_ko, strong: c.strong_ko,
+      pg: GOD_GROUP_YEAR[GOD_GROUP[s_prev.god_stem]],
+      fg: GOD_GROUP_YEAR[GOD_GROUP[s_focus.god_stem]]
+    };
+  }
+
+  /** 2026년(병오) 흐름과 비교해 2027년(정미)을 풀이하는 한 문장. */
+  function year_compare_text(c) {
+    var s_prev = c.seun_prev, s_focus = c.seun_target;
+    var fp = _seun_favor(c, s_prev), ff = _seun_favor(c, s_focus);
+    var fill = _compare_fill(c, s_prev, s_focus);
+    var shift;
+    if (fp === "neutral" && ff === "neutral" && GOD_GROUP[s_prev.god_stem] === GOD_GROUP[s_focus.god_stem]) {
+      fill.pgs = s_prev.god_stem;
+      fill.fgs_j = J(s_focus.god_stem, "으로로");
+      fill.pgb = s_prev.god_branch;
+      fill.fgb_j = J(s_focus.god_branch, "으로로");
+      shift = fmtNamed(SAME_GROUP_SHIFT_TEXT, fill);
+    } else {
+      var key = fp + "|" + ff;
+      var tpl = Object.prototype.hasOwnProperty.call(YEAR_SHIFT_TEXT, key) ? YEAR_SHIFT_TEXT[key] : YEAR_SHIFT_TEXT["neutral|neutral"];
+      shift = fmtNamed(tpl, fill);
+    }
+    return s_prev.year + "년 " + s_prev.ko + "년의 흐름과 비교하면 " + s_focus.year + "년 " + s_focus.ko + "년에는 " + shift;
+  }
+
+  /** 2026년 병오년을 비교 기준으로 짚고 2027년 정미년을 본격적으로 풀이하는 문단. */
+  function p_compare(c) {
+    var s_prev = c.seun_prev, s_focus = c.seun_target;
+    var fp = _seun_favor(c, s_prev);
+    var fill = _compare_fill(c, s_prev, s_focus);
+    var prev_line = s_prev.year + "년 " + s_prev.ko + "년(" + s_prev.pillar + ")은 천간 " + STEMS[s_prev.stem] + "가 일간 기준 " + s_prev.god_stem + ", 지지 " + BRANCHES[s_prev.branch] + "가 " + s_prev.god_branch + "에 해당해 " + GOD_GROUP_YEAR[GOD_GROUP[s_prev.god_stem]] + "이 들어온 해였습니다. " + fmtNamed(YEAR_FAVOR_TEXT[fp], fill) + "였습니다.";
+    var focus_line = s_focus.year + "년 " + s_focus.ko + "년(" + s_focus.pillar + ")은 천간 " + STEMS[s_focus.stem] + "(" + s_focus.god_stem + ")·지지 " + BRANCHES[s_focus.branch] + "(" + s_focus.god_branch + ") 기운이 들어와 " + GOD_GROUP_YEAR[GOD_GROUP[s_focus.god_stem]] + " 쪽으로 삶의 무게가 옮겨 가는 해입니다. " + year_compare_text(c);
+    return P(prev_line, focus_line);
+  }
+
+  /** 2026년 월별 흐름과 견주어 2027년 월별 흐름을 짚어 주는 문장. */
+  function p_month_compare(c) {
+    var gb1 = good_bad_months(c.months_prev);
+    var gb2 = good_bad_months(c.months_target);
+    return fmtNamed(MONTH_COMPARE_TEXT, {
+      cy: c.seun_prev.year, ck: c.seun_prev.ko,
+      pg: mlist(gb1[0].slice(0, 3)), pb: mlist(gb1[1].slice(0, 2)),
+      fy: c.seun_target.year, fk: c.seun_target.ko,
+      fg: mlist(gb2[0].slice(0, 3)), fb: mlist(gb2[1].slice(0, 2))
+    });
+  }
+
   function p_daewoon(c) {
     var dw = c.daewoon;
     var cur = c.dw_now;
@@ -738,7 +844,7 @@
     var dp = c.day_p, ep = c.elem_p;
     var ys = c.ys_ko, hs = c.hs_ko;
     var sy = c.strength;
-    var s_now = c.seun_now, s_next = c.seun_next;
+    var s_now = c.seun_now, s_next = c.seun_next, s_prev = c.seun_prev;
     var ms_now = c.months_now;
     var gb = good_bad_months(ms_now);
     var good = gb[0], bad = gb[1];
@@ -828,8 +934,9 @@
         (sy.weakest !== c.day_elem ? (" 원국에서 " + c.weak_ko + " 기운도 얇아 " + ELEM[sy.weakest].organ + " 계통이 함께 약해질 수 있습니다.") : ""),
       dp.health + " " + ep.habit + "이 체질 관리에 도움이 됩니다."
     ]]);
-    S.push([s_now.year + "년 올해의 흐름", [
+    S.push(["올해의 흐름 — " + s_now.year + "년 " + s_now.ko + "년 (" + s_prev.year + "년 " + s_prev.ko + "년 비교)", [
       p_seun(c, s_now),
+      p_compare(c),
       "올해 안에서 기운이 열리는 달은 " + mlist(good) + "이고, 힘을 빼고 조심할 달은 " + mlist(bad) + "입니다. " +
         vary(c, "year_adv", [
           "중요한 결정은 기운이 열리는 달에 미루고, 조심할 달에는 새 계약이나 큰 지출을 피하세요.",
@@ -873,7 +980,7 @@
     S.push(["종합 총평", [
       c.call + "의 사주는 " + dp.name + " 일간에 강약은 " + sy.label + "이며, 용신은 " + ys + "입니다. 강점은 분명하지만 " +
         dp.weakness + " 그 차이를 메우는 선택이 앞으로의 운을 좌우합니다.",
-      ys + " 기운이 오는 " + s_now.year + "년과 " + s_next.year + "년의 흐름을 활용해, 한 번에 크게 바꾸기보다 열리는 달에 한 걸음씩 움직이세요."
+      s_prev.year + "년 " + s_prev.ko + "년의 흐름과 비교해 " + s_now.year + "년 " + s_now.ko + "년에는 " + ys + " 기운이 열리는 달에 한 걸음씩 움직이세요."
     ]]);
     var ex = p_extra_section(c);
     if (ex) S.splice(0, 0, ex);
@@ -926,6 +1033,7 @@
 
   function b_sinnyeon(c) {
     var s = c.seun_target;
+    var s_prev = c.seun_prev;
     var yr = s.year;
     var sy = c.strength;
     var dp = c.day_p;
@@ -939,17 +1047,21 @@
     var g1 = gb1[0], b1 = gb1[1], g2 = gb2[0], b2 = gb2[1];
     var S = [];
 
-    S.push([yr + "년 " + s.ko + "년 신년 총운", [
+    S.push([yr + "년 " + s.ko + "년 신년 총운 (" + s_prev.year + "년 " + s_prev.ko + "년 비교)", [
       p_seun(c, s),
       "한 줄로 정리하면 " + yr + "년은 " + s.ko + " 기운이 들어와 " + GOD_GROUP_YEAR[GOD_GROUP[s.god_stem]] + " 쪽으로 삶의 무게가 옮겨 가는 해입니다. " +
         vary(c, "ny_open", [
-          "지난해까지 미뤄 둔 일을 정리하고, 새로 시작할 일은 하나만 골라 집중하는 게 좋습니다.",
+          "2026년까지 미뤄 둔 일을 정리하고, 새로 시작할 일은 하나만 골라 집중하는 게 좋습니다.",
           "여러 일을 동시에 벌이기보다 중요한 한두 가지에 힘을 모으면 결과가 남습니다.",
           "변화가 먼저 오고 마음이 뒤따라오는 해라, 처음의 어색함을 견디면 흐름이 열립니다."
         ])
     ]]);
+    S.push([s_prev.year + "년 " + s_prev.ko + "년 돌아보기 — " + yr + "년과의 비교", [
+      p_compare(c),
+      p_month_compare(c)
+    ]]);
     var kw = _year_keyword(c, s);
-    S.push(["올해의 핵심 키워드", [
+    S.push([yr + "년의 핵심 키워드", [
       yr + "년의 키워드는 '" + kw[0] + "'" + (has_batchim(kw[0]) ? "과" : "와") + " '" + kw[1] + "'입니다. " +
         s.god_stem + " 기운이 천간에, " + s.god_branch + " 기운이 지지에 들어와 '" + kw[0] + "'와 '" + kw[1] + "' 두 축이 한 해의 뼈대를 이룹니다.",
       vary(c, "ny_kw", [
@@ -982,7 +1094,7 @@
       yr + "년 재물운은 " + s.god_stem + " 기운으로 설명됩니다. " + GOD_YEAR_TEXT[s.god_stem],
       "수입이 들어오는 달은 " + mlist(good.slice(0, 3)) + "이고, 지출이 새기 쉬운 달은 " + mlist(bad.slice(0, 2)) + "입니다. " +
         "들어오는 달에 큰 지출을 겹치지 말고, 주의할 달에는 카드 사용 내역을 한 번씩 확인하세요.",
-      "올해 " + c.ys_ko + " 기운을 키우는 지출, 즉 배움·건강·도구에 대한 투자가 오히려 남는 돈이 됩니다."
+      yr + "년은 " + c.ys_ko + " 기운을 키우는 지출, 즉 배움·건강·도구에 대한 투자가 오히려 남는 돈이 됩니다."
     ]]);
     S.push(["연애운과 새로운 인연운", [
       yr + "년 연애운은 " + s.god_stem + "·" + s.god_branch + " 기운이 들어오며 움직입니다. " + vary(c, "ny_love", [
@@ -1040,24 +1152,25 @@
         "상반기에 결정한 일은 하반기에 빛을 보지 못할 수 있으니, 서두르지 말고 증거를 모으세요."
       ])
     ]]);
-    S.push(["1월~12월 월별 운세", [_month_block(ms)]]);
+    S.push([yr + "년 1월~12월 월별 운세 (" + s_prev.year + "년 비교)", [_month_block(ms), p_month_compare(c)]]);
     S.push(["기회가 들어오는 시기와 주의할 시기", [
       "기회가 들어오는 달은 " + mlist(good.slice(0, 4)) + "입니다. 중요한 결정, 면접, 계약, 제안은 이 달들에 배치하는 게 유리합니다.",
       "주의할 달은 " + mlist(bad.slice(0, 4)) + "입니다. 이 달들에는 큰 지출, 보증, 말로 하는 약속, 감정적인 결정을 피하고 확인 절차를 하나 더 두세요."
     ]]);
-    S.push(["올해의 개운 방향", [
-      "올해는 " + c.ys_ko + " 기운을 채우는 쪽으로 생활을 기울이세요: " + ELEM[c.ys].direction + " 방향, " +
+    S.push([yr + "년 개운 방향 (" + s_prev.year + "년 비교)", [
+      yr + "년은 " + c.ys_ko + " 기운을 채우는 쪽으로 생활을 기울이세요: " + ELEM[c.ys].direction + " 방향, " +
         ELEM[c.ys].colors + " 계열, 숫자 " + ELEM[c.ys].numbers + ", " + ELEM[c.ys].habit + ".",
       "그리고 " + c.strong_ko + " 기운을 덜어내야 할 때가 오면 " + c.strong_ko + " 기운이 과해지지 않도록 의식적으로 줄이세요. " +
         vary(c, "ny_gaewoon", [
           "사람을 만날 때도, 돈을 쓸 때도 '이것이 내게 필요한 기운인가'를 한 번 묻는 습관이 해 전체의 운을 바꿉니다.",
           "큰 결정 앞에서 용신의 기운이 드는 사람과 한 번 이야기해 보는 것만으로도 판단이 달라집니다.",
-          "올해 시작하는 습관 하나를 " + c.ys_ko + " 기운에 맞추면 1년 뒤 몸과 마음이 달라져 있습니다."
+          yr + "년에 시작하는 습관 하나를 " + c.ys_ko + " 기운에 맞추면 1년 뒤 몸과 마음이 달라져 있습니다."
         ])
     ]]);
     S.push(["종합 총평", [
       yr + "년 " + s.ko + "년은 " + c.call + "의 사주에 " + s.ko + " 기운이 들어와 " + _year_sentence(c, s) + "입니다. " +
-        "열리는 달에 한 걸음씩 움직이고, 조심할 달에 속도를 늦추면 전년보다 나은 결실을 거둘 수 있습니다."
+        "열리는 달에 한 걸음씩 움직이고, 조심할 달에 속도를 늦추면 " + s_prev.year + "년보다 나은 결실을 거둘 수 있습니다.",
+      year_compare_text(c)
     ]]);
     var ex = p_extra_section(c);
     if (ex) S.splice(0, 0, ex);
@@ -2333,8 +2446,9 @@
     ]]);
     S.push(["연애운", [dp.love]]);
     S.push(["건강운", [dp.health, ep.habit + "이 체질 관리에 도움이 됩니다."]]);
-    S.push(["올해의 운세 흐름", [
+    S.push(["올해의 운세 흐름 — " + s_now.year + "년 " + s_now.ko + "년 (" + c.seun_prev.year + "년 비교)", [
       p_seun(c, s_now, false),
+      year_compare_text(c),
       "기운이 열리는 달은 " + mlist(good.slice(0, 2)) + "이고, 조심할 달은 " + mlist(bad.slice(0, 2)) + "입니다."
     ]]);
     S.push(["종합 총평", [
@@ -2420,6 +2534,9 @@
       c.ys_label + "입니다. " + year + "년은 " + s.pillar + "(" + s.ko + ")년으로 천간 " + s.god_stem + " 기운과 지지 " + s.god_branch + " 기운이 들어옵니다.";
     if (c.dw_now) {
       basis += " 지금은 " + c.dw_now.pillar + " 대운(" + c.dw_now.start_age + "~" + c.dw_now.end_age + "세) 안에 있습니다.";
+    }
+    if (year === c.focus_year && c.seun_prev && c.seun_target) {
+      basis += " " + year_compare_text(c);
     }
 
     if (!cats.length) {
@@ -2617,18 +2734,18 @@
   }
 
   function _tx_rel(c) {
-    return "관계에서는 " + c.ys_ko + " 기운이 있는 사람과 오래 가는 인연이 됩니다. 올해는 " +
+    return "관계에서는 " + c.ys_ko + " 기운이 있는 사람과 오래 가는 인연이 됩니다. " + c.seun_now.year + "년에는 " +
       mlist(good_bad_months(c.months_now)[0].slice(0, 2)) + "에 인연이 열리고 " +
       mlist(good_bad_months(c.months_now)[1].slice(0, 2)) + "에 말다툼이 생기기 쉽습니다.";
   }
 
   function _tx_love(c) {
-    return "올해 인연운이 열리는 달은 " + mlist(good_bad_months(c.months_now)[0].slice(0, 2)) + "이고, 감정이 예민해지기 쉬운 달은 " +
+    return c.seun_now.year + "년 인연운이 열리는 달은 " + mlist(good_bad_months(c.months_now)[0].slice(0, 2)) + "이고, 감정이 예민해지기 쉬운 달은 " +
       mlist(good_bad_months(c.months_now)[1].slice(0, 2)) + "입니다.";
   }
 
   function _tx_marry(c) {
-    return "올해 결혼·약속·상견례 같은 자리는 " + mlist(good_bad_months(c.months_now)[0].slice(0, 2)) + "에 잡는 게 좋고, " +
+    return c.seun_now.year + "년 결혼·약속·상견례 같은 자리는 " + mlist(good_bad_months(c.months_now)[0].slice(0, 2)) + "에 잡는 게 좋고, " +
       mlist(good_bad_months(c.months_now)[1].slice(0, 2)) + "에는 큰 결정을 미루세요.";
   }
 
@@ -2649,8 +2766,16 @@
     var bm = _best_month_detail(c);
     var g = bm[0], b = bm[1];
     var s = c.seun_now;
-    return "올해 " + s.ko + "년은 천간 " + s.god_stem + "·지지 " + s.god_branch + " 기운이 함께 들어옵니다. 가장 기운이 열리는 달은 " +
-      g.month + "월(" + g.pillar + ")이고 조심할 달은 " + b.month + "월(" + b.pillar + ")입니다.";
+    return s.year + "년 " + s.ko + "년은 천간 " + s.god_stem + "·지지 " + s.god_branch + " 기운이 함께 들어옵니다. " + year_compare_text(c) +
+      " 가장 기운이 열리는 달은 " + g.month + "월(" + g.pillar + ")이고 조심할 달은 " + b.month + "월(" + b.pillar + ")입니다.";
+  }
+
+  /** 이미 2026년 비교 문단이 있는 섹션에 붙이는 월별 요약. */
+  function _tx_year_month(c) {
+    var bm = _best_month_detail(c);
+    var g = bm[0], b = bm[1];
+    var s = c.seun_now;
+    return s.year + "년 " + s.ko + "년 안에서 가장 기운이 열리는 달은 " + g.month + "월(" + g.pillar + ")이고 조심할 달은 " + b.month + "월(" + b.pillar + ")입니다.";
   }
 
   function _tx_sinnyeon_money(c) {
@@ -2675,7 +2800,7 @@
 
   function _tx_sinnyeon_love(c) {
     var dp = c.day_p;
-    return "연애에서 상대에게 보이는 매력은 " + dp.strength + " 올해는 " + c.seun_target.ko + " 기운이 들어와 " +
+    return "연애에서 상대에게 보이는 매력은 " + dp.strength + " " + c.seun_target.year + "년은 " + c.seun_target.ko + " 기운이 들어와 " +
       ((c.seun_target.god_stem === "식신" || c.seun_target.god_stem === "상관") ? "표현할 때 인연이 열리는 해입니다." : "조용히 관계가 깊어지는 해입니다.");
   }
 
@@ -2703,7 +2828,7 @@
 
   function _tx_job2(c) {
     var s = c.seun_now;
-    return "올해(" + s.ko + ") 직업운은 " + s.god_stem + " 기운이 이끕니다. " + GOD_YEAR_TEXT[s.god_stem];
+    return s.year + "년(" + s.ko + ") 직업운은 " + s.god_stem + " 기운이 이끕니다. " + GOD_YEAR_TEXT[s.god_stem];
   }
 
   function _tx_money2(c) {
@@ -2730,11 +2855,11 @@
   }
 
   function _tx_health2(c) {
-    return "올해 " + c.seun_now.ko + " 기운이 들어오는 만큼 " + ELEM[c.seun_now.elem_stem].organ + " 계통을 특히 살피세요. " +
+    return c.seun_now.year + "년 " + c.seun_now.ko + " 기운이 들어오는 만큼 " + ELEM[c.seun_now.elem_stem].organ + " 계통을 특히 살피세요. " +
       vary(c, "tx_health2", [
         "무리한 일정이 겹치는 달에는 수면을 먼저 챙기세요.",
         "식사 시간을 일정하게 지키는 것만으로 컨디션이 달라집니다.",
-        "검진이나 치과처럼 미뤄 둔 일을 올해 안에 끝내 두면 마음이 가볍습니다."
+        "검진이나 치과처럼 미뤄 둔 일을 " + c.seun_now.year + "년 안에 끝내 두면 마음이 가볍습니다."
       ]);
   }
 
@@ -2750,8 +2875,9 @@
 
   function _tx_end(c) {
     var s = c.seun_next;
+    var s_now = c.seun_now;
     return "다음 해 " + s.year + "년 " + s.pillar + "(" + s.ko + ") 기운은 " + GOD_YEAR_TEXT[s.god_stem].split(".")[0] + "입니다. " +
-      "이 해의 흐름을 이어 " + mlist(good_bad_months(c.months_now)[0].slice(0, 2)) + "에 중요한 결정을 배치하면 좋습니다.";
+      s_now.year + "년 " + s_now.ko + "년의 흐름을 이어받아, " + mlist(good_bad_months(c.months_now)[0].slice(0, 2)) + "에 중요한 결정을 배치하면 좋습니다.";
   }
 
   function _tx_ny_summary(c) {
@@ -2764,8 +2890,9 @@
 
   function _tx_ny_keyword(c) {
     var s = c.seun_target;
-    return "천간 " + STEMS[s.stem] + " 기운은 " + TEN_GOD[s.god_stem].trait + ", 지지 " + BRANCHES[s.branch] + " 기운은 " +
-      TEN_GOD[s.god_branch].trait + "입니다. " + TEN_GOD[s.god_stem].care;
+    var t1 = TEN_GOD[s.god_stem].trait.replace(/\.+$/, "");
+    var t2 = TEN_GOD[s.god_branch].trait.replace(/\.+$/, "");
+    return "천간 " + STEMS[s.stem] + " 기운은 " + t1 + ". 지지 " + BRANCHES[s.branch] + " 기운은 " + t2 + ". " + TEN_GOD[s.god_stem].care;
   }
 
   function _tx_ny_work(c) {
@@ -2817,7 +2944,7 @@
       ["연애운", _tx_love], ["연애운", _tx_love2],
       ["결혼운과 배우자운", _tx_marry], ["결혼운과 배우자운", _tx_marry2],
       ["오행과 체질·건강운", _tx_health], ["오행과 체질·건강운", _tx_health2],
-      ["올해의 흐름", _tx_year_apply], ["조심해야 할 시기와 선택", _tx_caution],
+      ["올해의 흐름", _tx_year_month], ["조심해야 할 시기와 선택", _tx_caution],
       ["용신 분석과 필요한 기운", _tx_yongsin], ["개운법과 인생 방향", _tx_gaewoon],
       ["종합 총평", _tx_end]],
     "신년운세": [["신년 총운", _tx_ny_summary], ["핵심 키워드", _tx_ny_keyword],
@@ -2828,13 +2955,13 @@
       ["개운 방향", _tx_ny_gaewoon], ["종합 총평", _tx_ny_end]],
     "연인궁합": [["궁합 총평", _tx_gunghap_future], ["이별수·위기 시기와 주의점", _tx_year_apply],
       ["서로 부족한 부분과 보완 관계", _tx_yongsin]],
-    "결혼운": [["결혼운이 강해지는 시기", _tx_marry], ["인연을 만나는 시기와 경로", _tx_love],
-      ["부부 갈등 요소와 주의점", _tx_caution]],
+    "결혼운": [["결혼운이 강해지는 시기", _tx_marry], ["결혼운이 강해지는 시기", _tx_year_apply],
+      ["인연을 만나는 시기와 경로", _tx_love], ["부부 갈등 요소와 주의점", _tx_caution]],
     "연애운": [["현재 연애운과 새로운 인연운", _tx_love], ["대운·세운으로 보는 연애운 변화", _tx_year_apply],
       ["잘 맞는 이상적인 상대", _tx_love2]],
     "재회운": [["연락운과 다시 이어질 가능성", _tx_love], ["재회 시기 분석", _tx_year_apply]],
     "재물운": [["재물운이 상승하는 시기와 주의할 시기", _tx_money], ["직업운과 수입 상승 가능성", _tx_job],
-      ["투자운과 자산 형성 방향", _tx_caution]],
+      ["대운·세운으로 보는 재물 흐름", _tx_year_apply], ["투자운과 자산 형성 방향", _tx_caution]],
     "건강운": [["신체 컨디션의 취약 경향", _tx_health], ["시기별 건강운", _tx_year_apply],
       ["스트레스와 정신적 피로", _tx_health2]],
     "취업·직장운": [["직장생활과 조직 적응", _tx_job], ["이직운과 변화운", _tx_year_apply]],
@@ -2842,8 +2969,9 @@
     "자녀운": [["대운·세운으로 보는 자녀운", _tx_year_apply]],
     "합격운": [["합격 가능성이 높아지는 시기", _tx_year_apply], ["면접운과 발표운", _tx_daymood]],
     "이동·이사운": [["이사운 분석", _tx_year_apply], ["해외 이동 가능성", _tx_yongsin]],
-    "인간관계운": [["좋은 인연을 만나는 시기", _tx_rel], ["사람복과 귀인운", _tx_yongsin]],
-    "무료사주": [["올해의 운세 흐름", _tx_year_apply]]
+    "인간관계운": [["좋은 인연을 만나는 시기", _tx_rel], ["사람복과 귀인운", _tx_yongsin],
+      ["대운·세운으로 보는 인간관계운", _tx_year_apply]],
+    "무료사주": [["올해의 운세 흐름", _tx_year_month]]
   };
 
   function build_sections(topic, ctx, extra) {
@@ -2873,7 +3001,11 @@
     if (topic === "신년운세") {
       var c = prepare(ctx);
       var s = c.seun_target;
-      return s.year + "년 " + s.ko + "년 신년운세";
+      return s.year + "년 " + s.ko + "년 신년운세 (" + c.seun_prev.year + "년 비교)";
+    }
+    if (topic === "종합사주") {
+      var c2 = prepare(ctx);
+      return "종합사주 풀이 · " + c2.focus_year + "년 운세 (" + c2.compare_year + "년 비교)";
     }
     return topic + " 풀이";
   }

@@ -887,8 +887,12 @@
     var dw = daewoon(pil, born, pb.gender || "남성");
     var cur_dw = current_daewoon(dw, age);
 
-    var seun_year_now = nowMs >= term_datetime(now.year, 315) ? now.year : now.year - 1;
+    // 세운 기준 연도 — 2027년 정미년(丁未)을 기준으로 풀이하고, 2026년 병오년(丙午)은 비교 기준으로 함께 본다.
+    // 2026년 말부터 2027년까지는 2027년(정미)이 기준, 2028년 입춘 이후에는 그 해가 기준.
+    var cur_seun_year = nowMs >= term_datetime(now.year, 315) ? now.year : now.year - 1;
+    var seun_year_now = Math.max(cur_seun_year, 2027);
     var seun_now = seun_for_year(pil, seun_year_now);
+    var seun_prev = seun_for_year(pil, seun_year_now - 1);
     var seun_next = seun_for_year(pil, seun_now.year + 1);
 
     var ctx = {
@@ -905,8 +909,8 @@
       strength: sy,
       gods: counts, elem_visible: vis,
       daewoon: dw, cur_daewoon: cur_dw,
-      seun_now: seun_now, seun_next: seun_next,
-      seun_year_now: seun_now.year,
+      seun_prev: seun_prev, seun_now: seun_now, seun_next: seun_next,
+      seun_year_now: seun_now.year, compare_year: seun_prev.year,
       seed: pb.name + "|" + isoOf(solar) + "|" + pb.time_idx
     };
 
@@ -943,6 +947,7 @@
         month_branch: ppil.month.branch,
         month_elem: BRANCH_ELEM[ppil.month.branch],
         age: page, strength: psy,
+        seun_prev: seun_for_year(ppil, seun_year_now - 1),
         seun_now: seun_for_year(ppil, seun_year_now),
         seun_next: seun_for_year(ppil, seun_now.year + 1),
         daewoon: pdw, cur_daewoon: pcur,
@@ -1001,9 +1006,11 @@
     var age = np.year - pb.solar.y;
     if (np.month < pb.solar.m || (np.month === pb.solar.m && np.day < pb.solar.d)) age -= 1;
     var cur = current_daewoon(dw, age);
-    var seun_year = nowMs >= term_datetime(np.year, 315) ? np.year : np.year - 1;
-    var s_now = seun_for_year(pil, seun_year);
-    var s_next = seun_for_year(pil, seun_year + 1);
+    // 세운 기준 연도 (full_context 와 같은 규칙: 2027 정미년 기준, 2026 병오년 비교)
+    var cur_seun_year = nowMs >= term_datetime(np.year, 315) ? np.year : np.year - 1;
+    var seun_year = Math.max(cur_seun_year, 2027);
+    var s_focus = seun_for_year(pil, seun_year);
+    var s_prev = seun_for_year(pil, seun_year - 1);
 
     return {
       pillars: cols,
@@ -1018,9 +1025,10 @@
       yongsin_key: ELEM_KEYS[sy.yongsin],
       huisun: ELEMS[sy.huisun] + "(" + ELEM_HANJA[sy.huisun] + ") · " + sy.huisun_god,
       seun: [
-        { year: s_now.year, pillar: s_now.pillar + "(" + s_now.ko + ")", god: s_now.god_stem + "·" + s_now.god_branch },
-        { year: s_next.year, pillar: s_next.pillar + "(" + s_next.ko + ")", god: s_next.god_stem + "·" + s_next.god_branch }
+        { year: s_focus.year, pillar: s_focus.pillar + "(" + s_focus.ko + ")", god: s_focus.god_stem + "·" + s_focus.god_branch, role: "기준" },
+        { year: s_prev.year, pillar: s_prev.pillar + "(" + s_prev.ko + ")", god: s_prev.god_stem + "·" + s_prev.god_branch, role: "비교" }
       ],
+      focus_year: s_focus.year, compare_year: s_prev.year,
       daewoon: cur
         ? { pillar: cur.pillar + "(" + cur.ko + ")", age: cur.start_age + "~" + cur.end_age + "세", start_age: dw.start_age }
         : { pillar: "대운 전", age: dw.start_age + "세부터", start_age: dw.start_age }

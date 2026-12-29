@@ -73,7 +73,7 @@ def birth_payload(b):
 def ctx_summary(ctx):
     keys = ["name", "gender", "hour_known", "hour_label", "solar", "solar_label", "lunar_label",
             "cal", "month_term", "day_stem", "day_branch", "day_elem", "day_elem_ko", "day_yang",
-            "month_branch", "month_elem", "age", "seun_year_now", "seed", "gods", "elem_visible", "top_gods",
+            "month_branch", "month_elem", "age", "seun_year_now", "compare_year", "seed", "gods", "elem_visible", "top_gods",
             "god_present"]
     out = {}
     for k in keys:
@@ -82,6 +82,7 @@ def ctx_summary(ctx):
             v = [list(x) for x in v]
         out[k] = v
     out["cur_daewoon"] = ctx["cur_daewoon"]
+    out["seun_prev"] = ctx["seun_prev"]
     out["seun_now"] = ctx["seun_now"]
     out["seun_next"] = ctx["seun_next"]
     out["daewoon"] = ctx["daewoon"]
