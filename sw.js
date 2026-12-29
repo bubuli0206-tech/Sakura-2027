@@ -14,7 +14,7 @@
  */
 "use strict";
 
-var CACHE_VERSION = "saju-pwa-v1.0.0";
+var CACHE_VERSION = "saju-pwa-v1.1.0";
 
 var CORE_ASSETS = [
   "./",

@@ -16,6 +16,24 @@
   }
 
   var ACCOUNT = { bank: "신한은행", number: "110-214-365329", holder: "김철호" };
+
+  /* 14개 유료 주제별 입금 확인 비밀번호 (미니앱 `命 사주풀이`와 동일, 무료사주 제외) */
+  var TOPIC_PASSWORDS = {
+    "종합사주": "M8K429",
+    "신년운세": "N7P318",
+    "연인궁합": "L5W904",
+    "결혼운": "R3H652",
+    "연애운": "V9T147",
+    "재회운": "C4J823",
+    "재물운": "G6B591",
+    "건강운": "H2D736",
+    "취업·직장운": "K9F482",
+    "이직운": "P3Q615",
+    "자녀운": "T7N294",
+    "합격운": "W5X830",
+    "이동·이사운": "Y4Z168",
+    "인간관계운": "E2A957"
+  };
   var LS_READINGS = "saju_pwa_readings_v1";
   var LS_PAYMODE = "saju_pwa_pay_mode";
   var LS_UNLOCKED = "saju_pwa_preview_unlocked";
@@ -46,7 +64,8 @@
     histPendingDelete: null,
     deferredPrompt: null,
     sealTaps: 0,
-    sealTimer: null
+    sealTimer: null,
+    adminModalOpen: false
   };
 
   /* ── 유틸 ── */
@@ -69,6 +88,19 @@
   function topicInfo(key) {
     for (var i = 0; i < state.topics.length; i++) { if (state.topics[i].key === key) return state.topics[i]; }
     return { key: key, price: 15000, partner: false };
+  }
+  function paidTopicKeys() {
+    var out = [];
+    for (var i = 0; i < state.topics.length; i++) {
+      if (!state.topics[i].free && state.topics[i].price > 0) out.push(state.topics[i].key);
+    }
+    return out;
+  }
+  function normPw(s) {
+    return String(s == null ? "" : s).replace(/^\s+|\s+$/g, "").toUpperCase();
+  }
+  function passwordOf(key) {
+    return Object.prototype.hasOwnProperty.call(TOPIC_PASSWORDS, key) ? TOPIC_PASSWORDS[key] : "";
   }
 
   var toastTimer = null;
@@ -112,21 +144,35 @@
   }
 
   function applyAdminUi() {
-    $("previewBar").hidden = !state.unlocked;
     $("adminBadge").hidden = !state.unlocked;
+    $("previewBar").hidden = !(state.unlocked && state.adminModalOpen);
+  }
+
+  function openAdminModal() {
+    if (!state.unlocked) return;
+    state.adminModalOpen = true;
+    applyAdminUi();
+  }
+
+  function closeAdminModal() {
+    state.adminModalOpen = false;
+    applyAdminUi();
   }
 
   function unlockAdmin(switchToTest) {
+    var was = state.unlocked;
     state.unlocked = true;
     lsSet(LS_UNLOCKED, "1");
-    if (switchToTest) setPayMode("test", true);
+    if (switchToTest && !was) setPayMode("test", true);
+    state.adminModalOpen = true;
     applyAdminUi();
     refreshPayBox();
-    showToast("관리자(미리보기) 모드가 열렸습니다");
+    if (!was) showToast("관리자(미리보기) 모드가 열렸습니다");
   }
 
   function lockAdmin() {
     state.unlocked = false;
+    state.adminModalOpen = false;
     lsSet(LS_UNLOCKED, "0");
     setPayMode("real", true);
     applyAdminUi();
@@ -145,6 +191,36 @@
     badge.textContent = test ? "미리보기 · 테스트" : "실제 입금 확인";
     badge.classList.toggle("test", test);
     $("testNote").hidden = !test;
+    $("payPwWrap").hidden = test;
+  }
+
+  /* ── 관리자 모달: 14개 주제별 비밀번호 목록 ── */
+  function renderAdminPwList() {
+    var box = $("adminPwList");
+    if (!box) return;
+    box.innerHTML = "";
+    var keys = paidTopicKeys();
+    for (var i = 0; i < keys.length; i++) {
+      var key = keys[i], pw = passwordOf(key);
+      var row = document.createElement("div");
+      row.className = "ampwrow";
+      var nm = document.createElement("span");
+      nm.className = "ampwname";
+      nm.textContent = key;
+      var cd = document.createElement("code");
+      cd.className = "ampwcode";
+      cd.textContent = pw;
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ampwcopy";
+      btn.textContent = "복사";
+      btn.setAttribute("data-pw", pw);
+      btn.setAttribute("aria-label", key + " 비밀번호 복사");
+      row.appendChild(nm);
+      row.appendChild(cd);
+      row.appendChild(btn);
+      box.appendChild(row);
+    }
   }
 
   /* ── 주제 목록 ── */
@@ -167,6 +243,7 @@
     $("formTitle").textContent = key + " · 정보 입력";
     $("partnerBox").hidden = !info.partner;
     $("payChk").checked = false;
+    if ($("payPw")) $("payPw").value = "";
     refreshPayBox();
     $("formErr").innerHTML = "";
     showStep("stepForm");
@@ -240,9 +317,20 @@
       showFormErr("상대방 생년월일을 입력해 주세요. 모르시면 다른 주제를 선택해 주세요.");
       return;
     }
-    if (priceOf(topic) > 0 && state.payMode === "real" && !$("payChk").checked) {
-      showFormErr('입금 완료 후 "입금을 완료했습니다"에 체크해 주세요.');
-      return;
+    if (priceOf(topic) > 0 && state.payMode === "real") {
+      if (!$("payChk").checked) {
+        showFormErr('입금 완료 후 "입금을 완료했습니다"에 체크해 주세요.');
+        return;
+      }
+      var entered = normPw($("payPw").value);
+      if (!entered) {
+        showFormErr("입금 확인 비밀번호를 입력해 주세요.");
+        return;
+      }
+      if (entered !== normPw(passwordOf(topic))) {
+        showFormErr("입금 확인 비밀번호가 올바르지 않습니다.");
+        return;
+      }
     }
     var payload = {
       topic: topic,
@@ -703,8 +791,10 @@
     var savedMode = lsGet(LS_PAYMODE);
     state.payMode = urlPreview ? "test" : (savedMode === "test" ? "test" : "real");
     if (urlPreview) lsSet(LS_UNLOCKED, "1");
+    state.adminModalOpen = state.unlocked;
 
     renderTopics();
+    renderAdminPwList();
     fillHours($("btime"));
     fillHours($("ptime"));
     bindPills("gender");
@@ -721,9 +811,37 @@
       var b = ev.target.closest("button[data-v]");
       if (b) setPayMode(b.getAttribute("data-v"), true);
     });
+    $("adminCloseBtn").addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      closeAdminModal();
+    });
     $("adminHideBtn").addEventListener("click", function (ev) {
       ev.stopPropagation();
       lockAdmin();
+    });
+    $("adminBadge").addEventListener("click", function () { openAdminModal(); });
+    $("previewBar").addEventListener("click", function (ev) {
+      if (ev.target === $("previewBar")) closeAdminModal();
+    });
+    $("adminPwList").addEventListener("click", function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+      if (!b) return;
+      var pw = b.getAttribute("data-pw");
+      if (!pw) return;
+      copyText(pw, function () {
+        b.textContent = "복사됨";
+        window.setTimeout(function () { if (b.textContent === "복사됨") b.textContent = "복사"; }, 1400);
+      }, "비밀번호 복사");
+    });
+    $("adminCopyAllBtn").addEventListener("click", function () {
+      var btn = $("adminCopyAllBtn");
+      var keys = paidTopicKeys();
+      var lines = [];
+      for (var i = 0; i < keys.length; i++) lines.push(keys[i] + " " + passwordOf(keys[i]));
+      copyText(lines.join("\n"), function () {
+        btn.textContent = "복사됨";
+        window.setTimeout(function () { if (btn.textContent === "복사됨") btn.textContent = "전체 복사"; }, 1400);
+      }, "주제별 비밀번호 전체");
     });
 
     // 헤더 낙관 5연속 탭 → 관리자(테스트) 모드 토글

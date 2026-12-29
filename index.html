@@ -33,7 +33,7 @@
 <header>
   <button type="button" class="seal-mark" id="sealMark" aria-label="命 사주풀이">命</button>
   <div class="htext">
-    <h1>사주풀이 <span class="adminbadge" id="adminBadge" hidden>관리자</span></h1>
+    <h1>사주풀이 <button type="button" class="adminbadge" id="adminBadge" title="관리자 모드 열기" hidden>관리자</button></h1>
     <p>생년월일만 입력하면 만세력 원국으로 풀이해 드립니다</p>
   </div>
 </header>
@@ -49,14 +49,6 @@
   <!-- 1단계: 주제 -->
   <section id="stepTopic">
     <h2>보고 싶은 운세를 골라 주세요 <small>15가지 주제</small></h2>
-
-    <div class="previewbar" id="previewBar" hidden>
-      <div class="pl"><b>입금 확인 미리보기</b>테스트 때는 입금 체크를 건너뜁니다<button type="button" class="hideadmin" id="adminHideBtn">숨기기</button></div>
-      <div class="seg" id="payModeSeg" role="group" aria-label="입금 확인 모드">
-        <button type="button" data-v="test" class="on">테스트</button>
-        <button type="button" data-v="real">실제</button>
-      </div>
-    </div>
 
     <div class="topics" id="topicGrid"></div>
 
@@ -86,6 +78,11 @@
       <div class="note">입금자명은 신청하시는 분의 이름과 동일하게 해 주세요. 입금 확인 후 풀이가 진행됩니다.</div>
       <div class="testnote" id="testNote" hidden>미리보기(테스트) 모드에서는 입금 확인 체크 없이 풀이를 받아볼 수 있습니다.</div>
       <label class="paychk"><input type="checkbox" id="payChk"><span>입금을 완료했습니다</span></label>
+      <div class="paypw" id="payPwWrap">
+        <label for="payPw">입금 확인 비밀번호</label>
+        <input id="payPw" type="text" placeholder="안내받으신 비밀번호 입력" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12">
+        <div class="pwhint">입금 확인 후 안내받은 비밀번호를 입력해 주세요. (영문 대소문자 구분 없음)</div>
+      </div>
     </div>
 
     <fieldset>
@@ -186,6 +183,31 @@
 <div id="paneHist" class="pane">
   <h2>상담 기록 <small>최근 30건 · 이 기기에만 저장</small></h2>
   <div id="histList"></div>
+</div>
+
+<!-- 관리자 모달: 테스트 모드 토글 + 주제별 입금 확인 비밀번호 -->
+<div class="previewbar" id="previewBar" hidden>
+  <div class="amcard" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
+    <div class="amhead">
+      <b id="adminTitle">관리자 모드</b>
+      <button type="button" class="amclose" id="adminCloseBtn">닫기</button>
+    </div>
+    <div class="amrow">
+      <div class="pl"><b>입금 확인 모드</b>테스트 때는 입금 체크·비밀번호 입력을 건너뜁니다</div>
+      <div class="seg" id="payModeSeg" role="group" aria-label="입금 확인 모드">
+        <button type="button" data-v="test" class="on">테스트</button>
+        <button type="button" data-v="real">실제</button>
+      </div>
+    </div>
+    <div class="ampwhead">
+      <span>주제별 입금 확인 비밀번호 (14개)</span>
+      <button type="button" class="amcopyall" id="adminCopyAllBtn">전체 복사</button>
+    </div>
+    <div class="ampwlist" id="adminPwList"></div>
+    <div class="amfoot">
+      <button type="button" class="amoff" id="adminHideBtn">관리자 모드 끄기</button>
+    </div>
+  </div>
 </div>
 
 <!-- 복사용 시트 (자동 복사가 막혔을 때) -->

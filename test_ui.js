@@ -207,7 +207,7 @@
     addPills(elements.pgender, ["남성", "여성"]);
     addSeg(elements.payModeSeg, ["test", "real"]);
     // 초기 hidden 속성이 있는 요소들
-    ["previewBar", "stepForm", "stepLoading", "stepResult", "partnerBox", "payBox", "testNote",
+    ["previewBar", "stepForm", "stepLoading", "stepResult", "partnerBox", "payBox", "payPwWrap", "testNote",
       "installCard", "installBtn", "adminBadge", "toast", "copySheet"].forEach(function (k) {
       if (elements[k]) elements[k].hidden = true;
     });
@@ -383,6 +383,9 @@
     eq("paid.payAmount", e("payAmount").textContent, "25,000원", g);
     eq("paid.badge_real", e("payModeBadge").textContent, "실제 입금 확인", g);
     eq("paid.testNote_hidden", e("testNote").hidden, true, g);
+    eq("paid.pwField_visible", e("payPwWrap").hidden, false, g);
+    ok("paid.pwPlaceholder", /id="payPw"[^>]*placeholder="안내받으신 비밀번호 입력"/.test(src.html), "#payPw placeholder", g);
+    ok("paid.pwUnderCheck", src.html.indexOf("id=\"payBox\"") < src.html.indexOf("payChk") && src.html.indexOf("payChk") < src.html.indexOf("id=\"payPw\"") && src.html.indexOf("id=\"payPw\"") < src.html.indexOf("id=\"name\""), "비밀번호 필드는 입금 박스 안 입금 체크 아래", g);
 
     // 입력값
     e("name").value = "김철호";
@@ -399,8 +402,37 @@
     eq("gate.no_result_yet", e("stepResult").hidden, true, g);
     eq("gate.no_history", storage["saju_pwa_readings_v1"] == null, true, g);
 
-    // 입금 체크 후 제출
+    // 체크만 하고 비밀번호 미입력 → 차단
     e("payChk").checked = true;
+    e("payPw").value = "";
+    e("goBtn").dispatch("click");
+    ok("pw.empty_blocked", /입금 확인 비밀번호를 입력/.test(e("formErr").innerHTML), e("formErr").innerHTML, g);
+    eq("pw.empty_no_result", e("stepResult").hidden, true, g);
+    eq("pw.empty_no_history", storage["saju_pwa_readings_v1"] == null, true, g);
+
+    // 오답 → 차단
+    e("payPw").value = "X9X9X9";
+    e("goBtn").dispatch("click");
+    ok("pw.wrong_blocked", /입금 확인 비밀번호가 올바르지 않습니다\./.test(e("formErr").innerHTML), e("formErr").innerHTML, g);
+    eq("pw.wrong_no_result", e("stepResult").hidden, true, g);
+    eq("pw.wrong_no_history", storage["saju_pwa_readings_v1"] == null, true, g);
+
+    // 다른 주제(신년운세) 비밀번호 → 차단
+    e("payPw").value = "N7P318";
+    e("goBtn").dispatch("click");
+    ok("pw.other_topic_blocked", /입금 확인 비밀번호가 올바르지 않습니다\./.test(e("formErr").innerHTML), e("formErr").innerHTML, g);
+    eq("pw.other_topic_no_result", e("stepResult").hidden, true, g);
+
+    // 체크 없이 올바른 비밀번호만 → 체크 요구 차단
+    e("payChk").checked = false;
+    e("payPw").value = "M8K429";
+    e("goBtn").dispatch("click");
+    ok("gate.chk_required_with_pw", /입금을 완료했습니다/.test(e("formErr").innerHTML), e("formErr").innerHTML, g);
+    eq("gate.chk_required_no_result", e("stepResult").hidden, true, g);
+
+    // 체크 + 정답(소문자·앞뒤 공백) → 통과
+    e("payChk").checked = true;
+    e("payPw").value = "  m8k429 ";
     e("goBtn").dispatch("click");
     eq("read.loading_shown", e("stepLoading").hidden, false, g);
     env.flush(500);
@@ -467,7 +499,7 @@
     ok("hist.delete_empty_msg", /아직 저장된 상담 기록이 없습니다/.test(e("histList").innerHTML), "empty msg", g);
     eq("hist.delete_storage_empty", JSON.parse(storage["saju_pwa_readings_v1"]).length, 0, g);
 
-    // ── 7) 낙관 5연속 탭 → 관리자(테스트) 모드 ──
+    // ── 7) 낙관 5연속 탭 → 관리자 모달(테스트 모드 + 비밀번호 목록) ──
     e("tabView").dispatch("click");
     for (var t = 0; t < 4; t++) e("sealMark").dispatch("click");
     eq("admin.4taps_still_hidden", e("previewBar").hidden, true, g);
@@ -476,11 +508,70 @@
     eq("admin.badge_visible", e("adminBadge").hidden, false, g);
     eq("admin.mode_test_saved", storage["saju_pwa_pay_mode"], "test", g);
 
-    // 테스트 모드: 입금 체크 없이 풀이 통과 (음력 윤달 + 상대방 궁합)
+    // 관리자 모달: 14개 주제별 비밀번호 목록
+    var pwList = e("adminPwList");
+    eq("admin.pw_rows_14", pwList.children.length, 14, g);
+    var EXPECT_PW = [
+      ["종합사주", "M8K429"], ["신년운세", "N7P318"], ["연인궁합", "L5W904"], ["결혼운", "R3H652"],
+      ["연애운", "V9T147"], ["재회운", "C4J823"], ["재물운", "G6B591"], ["건강운", "H2D736"],
+      ["취업·직장운", "K9F482"], ["이직운", "P3Q615"], ["자녀운", "T7N294"], ["합격운", "W5X830"],
+      ["이동·이사운", "Y4Z168"], ["인간관계운", "E2A957"]
+    ];
+    var rowsOk = true, rowDetail = "";
+    for (var r = 0; r < EXPECT_PW.length; r++) {
+      var prow = pwList.children[r];
+      var pnm = prow.children[0].textContent, pcd = prow.children[1].textContent, pbtn = prow.children[2];
+      if (pnm !== EXPECT_PW[r][0] || pcd !== EXPECT_PW[r][1] || pbtn.textContent !== "복사" ||
+          pbtn.getAttribute("data-pw") !== EXPECT_PW[r][1]) {
+        rowsOk = false; rowDetail = pnm + ":" + pcd + ":" + pbtn.textContent; break;
+      }
+    }
+    ok("admin.pw_list_matches", rowsOk, rowDetail, g);
+    ok("admin.pw_free_excluded", pwList.innerHTML.indexOf("무료사주") === -1, "무료사주는 목록에 없어야 함", g);
+
+    // 개별 복사 버튼 → 해당 주제 비밀번호가 복사됨
+    var copyBtn0 = pwList.children[0].children[2];
+    pwList.dispatch("click", { target: copyBtn0 }, pwList);
+    eq("admin.pw_copy_value", env.getLastCopied(), "M8K429", g);
+    eq("admin.pw_copy_label", copyBtn0.textContent, "복사됨", g);
+    env.flush(1500);
+    eq("admin.pw_copy_label_reset", copyBtn0.textContent, "복사", g);
+
+    // 전체 복사 → 14줄
+    e("adminCopyAllBtn").dispatch("click");
+    var copiedAll = String(env.getLastCopied() || "");
+    ok("admin.copy_all_14_lines", copiedAll.split("\n").length === 14 &&
+      /종합사주 M8K429/.test(copiedAll) && /신년운세 N7P318/.test(copiedAll) && /인간관계운 E2A957/.test(copiedAll),
+      copiedAll.slice(0, 90), g);
+    eq("admin.copy_all_label", e("adminCopyAllBtn").textContent, "복사됨", g);
+    env.flush(1500);
+    eq("admin.copy_all_label_reset", e("adminCopyAllBtn").textContent, "전체 복사", g);
+
+    // 모달 닫기 → 관리자 상태 유지(배지 보임), 배지 탭으로 다시 열기
+    e("adminCloseBtn").dispatch("click");
+    eq("admin.close_hides_modal", e("previewBar").hidden, true, g);
+    eq("admin.close_keeps_badge", e("adminBadge").hidden, false, g);
+    eq("admin.close_keeps_test_mode", storage["saju_pwa_pay_mode"], "test", g);
+    e("adminBadge").dispatch("click");
+    eq("admin.badge_reopens", e("previewBar").hidden, false, g);
+
+    // 모달 안 테스트 모드 토글: 실제 ↔ 테스트
+    var segBtns = e("payModeSeg").children;
+    e("payModeSeg").dispatch("click", { target: segBtns[1] }, e("payModeSeg"));
+    eq("admin.seg_real_saved", storage["saju_pwa_pay_mode"], "real", g);
+    eq("admin.seg_real_label", segBtns[1].classList.contains("on"), true, g);
+    e("payModeSeg").dispatch("click", { target: segBtns[0] }, e("payModeSeg"));
+    eq("admin.seg_test_saved", storage["saju_pwa_pay_mode"], "test", g);
+    eq("admin.seg_test_label", segBtns[0].classList.contains("on"), true, g);
+    e("adminCloseBtn").dispatch("click");
+    eq("admin.closed_for_test", e("previewBar").hidden, true, g);
+
+    // 테스트 모드: 입금 체크·비밀번호 없이 풀이 통과 (음력 윤달 + 상대방 궁합)
     e("topicGrid").children[3].dispatch("click"); // 연인궁합 (idx 3)
     eq("admin.partner_visible", e("partnerBox").hidden, false, g);
     eq("admin.badge_test", e("payModeBadge").textContent, "미리보기 · 테스트", g);
     eq("admin.testNote_visible", e("testNote").hidden, false, g);
+    eq("admin.testmode_pw_hidden", e("payPwWrap").hidden, true, g);
     e("bdate").value = "1982-02-06"; e("cal").value = "양력"; e("btime").value = "0";
     pills = e("gender").children; pills[0].dispatch("click", { target: pills[0] }, e("gender"));
     e("pdate").value = "1985-09-14"; e("pcal").value = "양력"; e("ptime").value = "10";
@@ -493,17 +584,24 @@
     ok("admin.compat_meta", /궁합 \d+점/.test(e("chartWrap").innerHTML), "compat meta line", g);
     ok("admin.compat_sections", /궁합 총평/.test(e("sectionsWrap").innerHTML), "궁합 총평", g);
 
-    // 관리자 모드 숨기기
+    // 관리자 모드 끄기 (모달 열어 adminHideBtn)
+    e("adminBadge").dispatch("click");
+    eq("admin.reopen_for_hide", e("previewBar").hidden, false, g);
     e("adminHideBtn").dispatch("click");
     eq("admin.hide_bar", e("previewBar").hidden, true, g);
+    eq("admin.hide_badge", e("adminBadge").hidden, true, g);
     eq("admin.hide_mode_real", storage["saju_pwa_pay_mode"], "real", g);
 
-    // ── 8) ?preview=1 로 열기 ──
-    var env2 = createEnvironment(src, { storage: {} , search: "?preview=1" });
+    // ── 8) ?preview=1 로 열기 → 관리자 모달 + 테스트 모드 ──
+    var env2 = createEnvironment(src, { storage: {}, search: "?preview=1" });
     eq("preview.url_bar_visible", env2.$("previewBar").hidden, false, g);
+    eq("preview.url_pw_rows", env2.$("adminPwList").children.length, 14, g);
     eq("preview.url_mode_test", env2.$("payModeBadge").hidden, false, g); // payBox hidden until topic chosen
+    env2.$("adminCloseBtn").dispatch("click");
+    eq("preview.url_modal_closed", env2.$("previewBar").hidden, true, g);
     env2.$("topicGrid").children[0].dispatch("click");
     eq("preview.url_badge_test", env2.$("payModeBadge").textContent, "미리보기 · 테스트", g);
+    eq("preview.url_pw_hidden", env2.$("payPwWrap").hidden, true, g);
 
     // ── 9) 복사 시트 폴백 (execCommand 실패 + clipboard 없음) ──
     var env3 = createEnvironment(src, { storage: {}, execCopyOk: false });
@@ -515,6 +613,8 @@
     env3.$("goBtn").dispatch("click");
     env3.flush(500);
     ok("fallback3.free_topic_result", env3.$("stepResult").hidden === false && env3.$("resultTitle").textContent === "무료사주 풀이", "무료사주 결과", g);
+    eq("fallback3.free_paybox_hidden", env3.$("payBox").hidden, true, g);
+    eq("fallback3.free_no_password_needed", env3.$("payPw").value, "", g);
     env3.$("copyAllBtn").dispatch("click");
     eq("copy_sheet.opened", env3.$("copySheet").hidden, false, g);
     ok("copy_sheet.text", /★ 무료사주 풀이/.test(env3.$("copySheetText").value) && /테스터/.test(env3.$("copySheetText").value), "sheet text", g);

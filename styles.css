@@ -40,7 +40,7 @@ header{padding:calc(26px + env(safe-area-inset-top)) 0 16px;display:flex;align-i
 header .htext{flex:1;min-width:0}
 header h1{font-family:var(--serif);font-size:21px;font-weight:700;letter-spacing:.5px;line-height:1.25}
 header p{font-size:12.5px;color:var(--mut2);margin-top:2px}
-header .adminbadge{font-size:10.5px;color:var(--gold2);border:1px solid #5d4c22;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle;font-weight:600;letter-spacing:0}
+header .adminbadge{font-size:10.5px;color:var(--gold2);background:none;border:1px solid #5d4c22;border-radius:6px;padding:1px 6px;min-height:0;margin-left:6px;vertical-align:middle;font-family:inherit;font-weight:600;letter-spacing:0;cursor:pointer}
 
 /* 탭 */
 nav.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:6px}
@@ -56,15 +56,37 @@ section.pane.on{display:block}
 h2{font-family:var(--serif);font-size:16.5px;color:var(--gold);font-weight:600;margin-bottom:12px;letter-spacing:.4px}
 h2 small{color:var(--mut2);font-family:var(--sans);font-size:12px;font-weight:400;margin-left:8px}
 
-/* 미리보기(관리자) 토글 */
+/* 관리자 모달 (테스트 모드 토글 + 주제별 비밀번호) */
 .previewbar{
-  display:flex;align-items:center;justify-content:space-between;gap:10px;
-  background:var(--ink2);border:1px solid var(--line);border-radius:11px;
-  padding:9px 11px;margin-bottom:14px;
+  position:fixed;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;
+  padding:18px;background:rgba(8,8,13,.74);
 }
-.previewbar .pl{font-size:12.5px;color:var(--mut);line-height:1.4}
-.previewbar .pl b{display:block;color:var(--paper);font-size:13px;font-weight:600}
-.hideadmin{background:none;border:none;color:var(--mut2);font-size:11.5px;text-decoration:underline;cursor:pointer;padding:4px 2px;margin-left:4px}
+.previewbar[hidden]{display:none}
+.amcard{
+  width:100%;max-width:430px;max-height:86vh;overflow:auto;
+  background:var(--ink2);border:1px solid #5d4c22;border-radius:16px;
+  padding:16px 15px calc(16px + env(safe-area-inset-bottom));
+  box-shadow:0 14px 48px rgba(0,0,0,.6);
+}
+.amhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.amhead b{font-family:var(--serif);font-size:16.5px;color:var(--gold);font-weight:700}
+.amclose{background:none;border:1px solid var(--line);color:var(--mut);border-radius:8px;font-size:12.5px;padding:0 12px;min-height:38px;cursor:pointer}
+.amrow{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:var(--ink);border:1px solid var(--line);border-radius:11px;padding:9px 11px;
+}
+.amrow .pl{font-size:12px;color:var(--mut);line-height:1.4}
+.amrow .pl b{display:block;color:var(--paper);font-size:13px;font-weight:600}
+.ampwhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 7px}
+.ampwhead span{font-size:12.5px;color:var(--gold);font-weight:600}
+.amcopyall{background:none;border:1px solid var(--line);color:var(--mut);border-radius:7px;min-height:34px;font-size:12px;padding:0 10px;cursor:pointer}
+.ampwlist{display:flex;flex-direction:column;gap:6px}
+.ampwrow{display:flex;align-items:center;gap:8px;background:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 8px 6px 10px}
+.ampwname{flex:1;min-width:0;font-size:13px;color:var(--paper);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ampwcode{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13.5px;letter-spacing:1px;color:var(--gold2);font-weight:700}
+.ampwcopy{flex:none;min-height:34px;background:none;border:1px solid var(--line);color:var(--mut);border-radius:7px;font-size:12px;padding:0 10px;cursor:pointer}
+.amfoot{display:flex;justify-content:flex-end;margin-top:12px}
+.amoff{background:none;border:none;color:var(--mut2);font-size:12px;text-decoration:underline;cursor:pointer;padding:8px 2px}
 .seg{display:flex;flex:none;background:var(--ink);border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px}
 .seg button{
   min-height:38px;padding:0 11px;border:none;border-radius:7px;background:none;
@@ -108,6 +130,11 @@ h2 small{color:var(--mut2);font-family:var(--sans);font-size:12px;font-weight:40
 .paychk{display:flex;align-items:center;gap:9px;margin-top:10px;cursor:pointer;min-height:44px}
 .paychk input{width:21px;height:21px;accent-color:var(--gold);flex:none}
 .paychk span{font-size:14px;color:var(--paper)}
+.paypw{margin-top:2px}
+.paypw label{font-size:12.5px;color:var(--mut);margin:2px 0 6px}
+.paypw input{letter-spacing:2px;text-transform:uppercase;font-weight:600}
+.paypw input::placeholder{letter-spacing:0;text-transform:none;font-weight:400}
+.paypw .pwhint{font-size:11.5px;color:var(--mut2);margin-top:5px;line-height:1.45}
 
 /* 폼 */
 .field{margin-bottom:14px}
